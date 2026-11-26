@@ -132,7 +132,7 @@ export class MemoryCache implements Cache {
   async del(keys: string[]) {
     for (const k of keys) this.#entries.delete(k);
   }
-  async track(group: string, key: string) {
+  async track(group: string, key: string, _ttlSeconds: number) {
     const set = this.#groups.get(group) ?? new Set<string>();
     set.add(key);
     this.#groups.set(group, set);
