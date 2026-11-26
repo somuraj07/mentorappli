@@ -1,0 +1,340 @@
+// Data model for the consultation platform.
+//
+// Conventions
+// - Tables and columns are snake_case in Postgres, camelCase in TypeScript.
+// - All instants are stored as timestamptz (UTC). Wall-clock values that only
+//   make sense in a consultant's zone (weekly hours) are stored as minutes
+//   from midnight plus the consultant's IANA timezone.
+// - Money is stored in minor units (paise) as integers.
+// - A Postgres exclusion constraint (see migrations/*_init) guarantees that a
+//   consultant can never hold two overlapping CONFIRMED appointments, even
+//   under concurrent admin actions. Prisma cannot express it, so it lives in SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  MENTOR
+  ADMIN
+  SUPER_ADMIN
+}
+
+/// Mirrors the UPI gateway's states. Only the backend moves a payment out of
+/// PENDING, and only after re-reading the gateway with the server API key.
+enum PaymentStatus {
+  PENDING
+  PAID
+  UNDERPAID
+  EXPIRED
+  FAILED
+}
+
+/// The gateway has no refund API: refunds are sent manually and recorded here.
+enum RefundStatus {
+  NONE
+  REQUIRED
+  REFUNDED
+}
+
+/// How a session takes place. CHAT uses the built-in real-time chat;
+/// CALL uses an external meeting link sent on confirmation.
+enum SessionMode {
+  CHAT
+  CALL
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  CANCELLED
+  COMPLETED
+}
+
+enum MeetingProvider {
+  GOOGLE_MEET
+  ZOOM
+  MICROSOFT_TEAMS
+  OTHER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  /// Null for accounts created through Google sign-in until they set a password.
+  passwordHash String?  @map("password_hash")
+  role         Role     @default(USER)
+  phone        String?
+  timezone     String   @default("Asia/Kolkata")
+  /// Suspended accounts can't sign in and lose their session immediately.
+  isActive     Boolean  @default(true) @map("is_active")
+  /// Staff accounts record which super admin issued their credentials.
+  createdById  String?  @map("created_by_id")
+  /// Proof of consent: when, and to which policy version, the user agreed
+  /// (terms, privacy policy, 18+). Null for staff accounts issued by a super admin.
+  termsAcceptedAt DateTime? @map("terms_accepted_at") @db.Timestamptz(3)
+  termsVersion    String?   @map("terms_version")
+  /// Set when the user deleted their account; personal fields are then anonymised.
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  appointments  Appointment[]
+  notifications Notification[]
+  chatMessages  ChatMessage[]
+  auditLogs     AuditLog[]
+  payments      Payment[]
+  passwordResetTokens PasswordResetToken[]
+  /// Set for MENTOR accounts: the profile they run.
+  mentorProfile Consultant?
+
+  @@index([role, createdAt])
+  // Trigram indexes serve ILIKE '%term%' searches in the admin tables.
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_name_trgm_idx")
+  @@index([email(ops: raw("gin_trgm_ops"))], type: Gin, map: "users_email_trgm_idx")
+
+  @@map("users")
+}
+
+model Consultant {
+  id              String   @id @default(cuid())
+  slug            String   @unique
+  name            String
+  headline        String
+  bio             String
+  expertise       String[]
+  languages       String[]
+  yearsExperience Int      @map("years_experience")
+  chatRate        Int      @map("chat_rate") // paise per minute
+  callRate        Int      @map("call_rate") // paise per minute
+  timezone        String   @default("Asia/Kolkata")
+  avatarUrl       String?  @map("avatar_url")
+  /// Listed to clients. A mentor with a login switches this on themselves.
+  isActive        Boolean  @default(true) @map("is_active")
+  /// The MENTOR login that runs this profile, issued by a super admin.
+  userId          String?  @unique @map("user_id")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user         User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  availability AvailabilityRule[]
+  appointments Appointment[]
+  payments     Payment[]
+
+  @@index([isActive])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "consultants_name_trgm_idx")
+  @@map("consultants")
+}
+
+/// A recurring weekly window in the consultant's own timezone.
+model AvailabilityRule {
+  id           String @id @default(cuid())
+  consultantId String @map("consultant_id")
+  weekday      Int // 0 = Sunday … 6 = Saturday
+  startMinute  Int    @map("start_minute")
+  endMinute    Int    @map("end_minute")
+
+  consultant Consultant @relation(fields: [consultantId], references: [id], onDelete: Cascade)
+
+  @@index([consultantId, weekday])
+  @@map("availability_rules")
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  userId          String            @map("user_id")
+  consultantId    String            @map("consultant_id")
+  topic           String
+  details         String?
+  mode            SessionMode       @default(CALL)
+  durationMinutes Int               @map("duration_minutes")
+  priceMinor      Int               @map("price_minor")
+  status          AppointmentStatus @default(PENDING)
+
+  // What the client asked for. Never mutated after creation.
+  requestedStart DateTime @map("requested_start") @db.Timestamptz(3)
+
+  // What the admin committed to. Set on confirmation, may differ from requested.
+  scheduledStart DateTime? @map("scheduled_start") @db.Timestamptz(3)
+  scheduledEnd   DateTime? @map("scheduled_end") @db.Timestamptz(3)
+
+  meetingProvider MeetingProvider? @map("meeting_provider")
+  meetingUrl      String?          @map("meeting_url")
+  adminNote       String?          @map("admin_note")
+  closingReason   String?          @map("closing_reason") // decline / cancel reason
+
+  /// The confirmed payment that created this request. Unique: one payment
+  /// can never produce two appointments, however many times it is confirmed.
+  paymentId String? @unique @map("payment_id")
+
+  version   Int      @default(0) // optimistic concurrency
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consultant Consultant    @relation(fields: [consultantId], references: [id], onDelete: Restrict)
+  payment    Payment?      @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  messages   ChatMessage[]
+
+  @@index([userId, status])
+  @@index([consultantId, status, scheduledStart])
+  @@index([status, createdAt])
+  // Unfiltered admin / mentor lists sort by last change.
+  @@index([updatedAt])
+  @@index([consultantId, updatedAt])
+  @@index([topic(ops: raw("gin_trgm_ops"))], type: Gin, map: "appointments_topic_trgm_idx")
+  @@map("appointments")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  title     String
+  body      String
+  href      String?
+  readAt    DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+/// Single-use password reset link. Only a SHA-256 hash of the token is stored,
+/// so a database read never yields a working link.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("password_reset_tokens")
+}
+
+/// One message in an appointment's chat room. senderId is null for system
+/// messages (e.g. "Session confirmed").
+model ChatMessage {
+  id            String   @id @default(cuid())
+  appointmentId String   @map("appointment_id")
+  senderId      String?  @map("sender_id")
+  body          String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  sender      User?       @relation(fields: [senderId], references: [id], onDelete: SetNull)
+
+  @@index([appointmentId, createdAt])
+  @@index([createdAt])
+  @@index([senderId])
+  @@map("chat_messages")
+}
+
+/// Who did what. Every staff mutation writes one row; the super admin reads them.
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?  @map("actor_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  summary    String
+  metadata   Json?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+/// Transactional outbox. Domain events are written in the same transaction as
+/// the aggregate change, then dispatched in-process. Rows with a null
+/// dispatchedAt can be replayed by a worker if the process dies mid-dispatch.
+model OutboxEvent {
+  id           String    @id @default(cuid())
+  name         String
+  aggregateId  String    @map("aggregate_id")
+  payload      Json
+  occurredAt   DateTime  @map("occurred_at") @db.Timestamptz(3)
+  dispatchedAt DateTime? @map("dispatched_at") @db.Timestamptz(3)
+
+  @@index([dispatchedAt, occurredAt])
+  @@index([aggregateId])
+  @@map("outbox_events")
+}
+
+/// One UPI checkout. The row id is the order id sent to the gateway.
+/// The booking a client asked for waits in `booking` and becomes an
+/// appointment only once the backend has confirmed the money arrived.
+model Payment {
+  id                String        @id @default(cuid())
+  userId            String        @map("user_id")
+  consultantId      String        @map("consultant_id")
+  status            PaymentStatus @default(PENDING)
+  amountMinor       Int           @map("amount_minor") // price in paise
+  payAmountMinor    Int?          @map("pay_amount_minor") // price + 1–99 paise, unique per open payment
+  paidAmountMinor   Int?          @map("paid_amount_minor")
+  providerPaymentId String?       @unique @map("provider_payment_id")
+  upiRef            String?       @map("upi_ref")
+  upiLink           String?       @map("upi_link")
+  qrSvg             String?       @map("qr_svg")
+  utr               String?       @unique
+  bank              String?
+  payer             String?
+  /// { mode, start, durationMinutes, topic, details } — what to book once paid.
+  booking           Json
+  expiresAt         DateTime?     @map("expires_at") @db.Timestamptz(3)
+  paidAt            DateTime?     @map("paid_at") @db.Timestamptz(3)
+  failureReason     String?       @map("failure_reason")
+  /// Set when the payment is paid but the appointment couldn't be created.
+  fulfilmentError   String?       @map("fulfilment_error")
+  refundStatus      RefundStatus  @default(NONE) @map("refund_status")
+  refundNote        String?       @map("refund_note")
+  lastCheckedAt     DateTime?     @map("last_checked_at") @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user        User           @relation(fields: [userId], references: [id], onDelete: Restrict)
+  consultant  Consultant     @relation(fields: [consultantId], references: [id], onDelete: Restrict)
+  appointment Appointment?
+  events      PaymentEvent[]
+
+  @@index([status, createdAt])
+  @@index([userId, createdAt])
+  @@index([refundStatus])
+  @@index([createdAt])
+  @@index([consultantId])
+  @@map("payments")
+}
+
+/// Every webhook delivery and status read, verified or not. The money trail.
+model PaymentEvent {
+  id             String   @id @default(cuid())
+  paymentId      String?  @map("payment_id")
+  source         String // webhook | poll | cron | admin
+  event          String
+  signatureValid Boolean? @map("signature_valid")
+  payload        Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId, createdAt])
+  @@index([createdAt])
+  @@map("payment_events")
+}

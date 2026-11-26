@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# env files (keep the example)
+.env*
+!.env.example
+
+# prisma client is generated on install
+/src/generated
