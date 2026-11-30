@@ -4,13 +4,14 @@ import { InvalidStateError } from "@/core/errors/app-error";
 import type { User } from "../domain/user";
 import { hashResetToken, RequestPasswordReset, ResetPasswordWithToken } from "./password-reset";
 import type { PasswordHasher, PasswordResetTokenStore, UserRepository } from "./ports";
+import { NO_PROFILE } from "../domain/profile";
 
 const alice: User = {
   id: "u1",
   name: "Alice",
   email: "alice@example.com",
   role: "USER",
-  phone: null,
+  phone: null, ...NO_PROFILE,
   timezone: "Asia/Kolkata",
   isActive: true,
   createdAt: new Date(0),

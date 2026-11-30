@@ -18,3 +18,15 @@ export function StatusBadge({ status, audience = "admin" }: { status: Appointmen
     </Badge>
   );
 }
+
+/** Red "Emergency" tag; renders nothing for standard sessions. */
+export function KindBadge({ kind, className }: { kind: "STANDARD" | "EMERGENCY"; className?: string }) {
+  if (kind !== "EMERGENCY") return null;
+  return (
+    <span
+      className={`inline-flex shrink-0 items-center gap-1 rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold leading-4 text-white ${className ?? ""}`}
+    >
+      <span aria-hidden className="size-1.5 rounded-full bg-white" /> Emergency
+    </span>
+  );
+}

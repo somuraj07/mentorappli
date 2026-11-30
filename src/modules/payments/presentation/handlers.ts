@@ -24,10 +24,10 @@ export const submitUtr = defineAction(
   },
 );
 
-/** Super admin records that a refund was sent, or that none is due. */
+/** The admin records that a refund was sent, or that none is due. */
 export const resolveRefund = defineAction(
   {
-    access: Role.SUPER_ADMIN,
+    access: Role.ADMIN,
     input: z.object({
       paymentId: id,
       outcome: z.enum(["REFUNDED", "NONE"]),

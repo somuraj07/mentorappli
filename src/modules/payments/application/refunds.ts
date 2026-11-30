@@ -5,7 +5,7 @@ import type { PaymentNotifier, PaymentRepository } from "./ports";
 
 /**
  * A paid request that is declined or cancelled owes the client their money.
- * The gateway has no refund API, so we flag it for the super admin, who
+ * The gateway has no refund API, so we flag it for the admin, who
  * sends the UPI refund and marks it done (or records why none is due).
  */
 export function registerRefundSubscribers(bus: EventBus, deps: { payments: PaymentRepository; notifier: PaymentNotifier }) {

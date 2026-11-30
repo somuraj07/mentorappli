@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { AdminListItem } from "@/modules/appointments/application/ports";
 import { addMinutes } from "@/core/time/zoned";
 import { formatDayMonth, formatMoney, formatRelative, formatTime } from "@/lib/format";
-import { StatusBadge } from "@/components/appointments/status-badge";
+import { KindBadge, StatusBadge } from "@/components/appointments/status-badge";
 import { Avatar } from "@/components/ui/primitives";
 
 /** Dense admin table. Whole row is a link; keyboard users tab through the topic links. */
@@ -34,14 +34,15 @@ export function AppointmentsTable({
                 <p className="flex items-center gap-1.5">
                   <span className="truncate text-[14px] font-medium">{a.client.name}</span>
                   <ModeIcon className="size-3.5 shrink-0 text-ink-3" aria-label={a.mode === "CHAT" ? "Chat" : "Call"} />
-                  <span className="ml-auto shrink-0">
+                  <span className="ml-auto flex shrink-0 items-center gap-1">
+                    <KindBadge kind={a.kind} />
                     <StatusBadge status={a.status} />
                   </span>
                 </p>
                 <p className="mt-0.5 truncate text-[13px] text-ink-2">{a.topic}</p>
                 <p className="mt-0.5 truncate text-[12px] text-ink-3 tabular">
                   {formatDayMonth(start, timeZone)} · {formatTime(start, timeZone)}–{formatTime(end, timeZone)}
-                  {!a.scheduledStart ? " (requested)" : ""} · {a.consultant.name}
+                  {!a.scheduledStart ? " (requested)" : ""}
                   {showRequestedAge ? ` · ${formatRelative(a.createdAt)}` : ""}
                 </p>
               </div>
@@ -59,7 +60,6 @@ export function AppointmentsTable({
           <tr className="border-b border-line text-[12px] text-ink-3">
             <th className="px-5 py-2.5 font-medium">Client</th>
             <th className="px-3 py-2.5 font-medium">Topic</th>
-            <th className="px-3 py-2.5 font-medium">Mentor</th>
             <th className="px-3 py-2.5 font-medium">Type</th>
             <th className="px-3 py-2.5 font-medium">When</th>
             <th className="px-3 py-2.5 font-medium">Status</th>
@@ -87,7 +87,6 @@ export function AppointmentsTable({
                     {a.topic}
                   </Link>
                 </td>
-                <td className="px-3 py-3 text-ink-2">{a.consultant.name}</td>
                 <td className="px-3 py-3 whitespace-nowrap text-ink-2">
                   <span className="inline-flex items-center gap-1.5">
                     {a.mode === "CHAT" ? <MessageSquare className="size-3.5" /> : <Phone className="size-3.5" />}
@@ -101,7 +100,10 @@ export function AppointmentsTable({
                   {!a.scheduledStart ? <span className="ml-1.5 text-[11.5px] text-ink-3">requested</span> : null}
                 </td>
                 <td className="px-3 py-3">
-                  <StatusBadge status={a.status} />
+                  <span className="flex flex-wrap items-center gap-1">
+                    <KindBadge kind={a.kind} />
+                    <StatusBadge status={a.status} />
+                  </span>
                 </td>
                 {showRequestedAge ? (
                   <td className="px-5 py-3 text-right text-ink-2 whitespace-nowrap">{formatRelative(a.createdAt).replace(" ago", "")}</td>

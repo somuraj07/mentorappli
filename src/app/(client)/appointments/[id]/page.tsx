@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
-import { ChevronLeft, MessageSquare } from "lucide-react";
+import { CalendarClock, ChevronLeft, MessageSquare, Siren } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ReasonDialog } from "@/components/appointments/cancel-dialog";
 import { MeetingLinkBlock } from "@/components/appointments/meeting-link-block";
-import { StatusBadge } from "@/components/appointments/status-badge";
+import { AutoRefresh } from "@/components/appointments/auto-refresh";
+import { SessionTimeCard } from "@/components/appointments/session-time-card";
+import { KindBadge, StatusBadge } from "@/components/appointments/status-badge";
 import { Timeline } from "@/components/appointments/timeline";
 import { ButtonLink } from "@/components/ui/button";
-import { Alert, Avatar, Card, CardHeader, Detail } from "@/components/ui/primitives";
+import { Alert, Card, CardHeader, Detail } from "@/components/ui/primitives";
 import { addMinutes } from "@/core/time/zoned";
-import { formatDate, formatMoney, formatTimeRange } from "@/lib/format";
+import { formatDate, formatMoney, formatTime, formatTimeRange } from "@/lib/format";
 import { cancelMyAppointment } from "@/modules/appointments/presentation/actions";
 import { BookingPolicy } from "@/modules/appointments/domain/policy";
 import { requirePortal } from "@/modules/identity/presentation/guards";
@@ -35,7 +37,10 @@ export default async function AppointmentPage({
   const start = appointment.scheduledStart ?? appointment.requestedStart;
   const end = appointment.scheduledEnd ?? addMinutes(start, appointment.durationMinutes);
   const confirmed = appointment.status === "CONFIRMED";
-  const changedTime = confirmed && appointment.scheduledStart!.getTime() !== appointment.requestedStart.getTime();
+  const emergency = appointment.kind === "EMERGENCY";
+  const offered = appointment.preferredStarts.length ? appointment.preferredStarts : [appointment.requestedStart];
+  // "Adjusted" only when the mentor picked a time the client didn't offer.
+  const changedTime = confirmed && !emergency && !offered.some((d) => d.getTime() === appointment.scheduledStart!.getTime());
 
   const cancelCutoff = confirmed ? addMinutes(appointment.scheduledStart!, -BookingPolicy.clientCancelCutoffMinutes) : null;
   const canCancel = appointment.status === "PENDING" || (confirmed && cancelCutoff! > new Date());
@@ -48,18 +53,21 @@ export default async function AppointmentPage({
 
       {(requested || paid) && appointment.status === "PENDING" ? (
         <Alert tone="success" title={paid ? `Payment of ${formatMoney(appointment.payment?.paidAmountMinor ?? appointment.priceMinor)} received · Request sent` : "Request sent"} className="mb-6">
-          Our team will check {appointment.consultant.name.split(" ")[0]}&apos;s calendar and confirm. You&apos;ll get a
-          notification{appointment.mode === "CALL" ? " and an email with the meeting link" : " and the chat room opens before your session"}.
+          {emergency
+            ? "Your mentor has been alerted. Keep this page open: it updates when they accept."
+            : `Your mentor will pick one of your times and confirm. You'll get a notification${appointment.mode === "CALL" ? " and an email with the meeting link" : " and the chat room opens before your session"}.`}
         </Alert>
       ) : null}
 
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <StatusBadge status={appointment.status} audience="client" />
-          <h1 className="mt-3 font-serif text-[28px] leading-[1.08] tracking-[-0.01em] sm:text-[36px]">{appointment.topic}</h1>
+          <span className="flex flex-wrap items-center gap-1.5">
+            <StatusBadge status={appointment.status} audience="client" />
+            <KindBadge kind={appointment.kind} />
+          </span>
+          <h1 className="mt-3 font-display text-[30px] font-medium leading-[1.06] sm:text-[40px]">{appointment.topic}</h1>
           <p className="mt-2 text-[15px] text-ink-2">
-            {formatDate(start, tz)} · {formatTimeRange(start, end, tz)}
-            {appointment.status === "PENDING" ? " (requested)" : ""}
+            {appointment.mode === "CHAT" ? "Chat" : "Call"} · {appointment.durationMinutes} min · {formatMoney(appointment.priceMinor)}
           </p>
         </div>
         {canCancel ? (
@@ -71,7 +79,7 @@ export default async function AppointmentPage({
             title={appointment.status === "PENDING" ? "Withdraw this request?" : "Cancel this session?"}
             description={
               confirmed
-                ? "The mentor's time will be released. This can't be undone."
+                ? "Your mentor's time will be released. This can't be undone."
                 : "Our team will stop working on it. You can request again any time."
             }
             confirmLabel={appointment.status === "PENDING" ? "Withdraw" : "Cancel session"}
@@ -80,6 +88,55 @@ export default async function AppointmentPage({
       </header>
 
       <div className="mt-8 grid gap-6">
+        {confirmed || appointment.status === "COMPLETED" ? (
+          <SessionTimeCard
+            start={appointment.scheduledStart!}
+            end={appointment.scheduledEnd!}
+            timeZone={tz}
+            emergency={emergency}
+            label={appointment.status === "COMPLETED" ? "Completed" : emergency ? "Emergency · accepted" : "Confirmed by your mentor"}
+          />
+        ) : appointment.status === "PENDING" ? (
+          emergency ? (
+            <section className="relative isolate overflow-hidden rounded-[28px] bg-[linear-gradient(150deg,#7c1d14,#b13626)] p-6 text-white shadow-[var(--shadow-pop)] sm:p-7">
+              <AutoRefresh seconds={10} />
+              <span aria-hidden className="grain absolute inset-0 -z-10" />
+              <div className="flex items-center gap-4">
+                <span className="relative grid size-14 shrink-0 place-items-center rounded-full bg-white/15">
+                  <span aria-hidden className="absolute inset-0 animate-ping rounded-full bg-white/20 motion-reduce:hidden" />
+                  <Siren className="size-7" />
+                </span>
+                <div>
+                  <p className="font-display text-[24px] font-medium leading-tight sm:text-[28px]">Waiting for your mentor</p>
+                  <p className="mt-1 text-[14px] text-white/85">They&apos;ve had an urgent alert. Your session starts the moment they accept.</p>
+                </div>
+              </div>
+            </section>
+          ) : (
+            <section className="rounded-[28px] border border-gold/30 bg-[linear-gradient(120deg,#f2e9d6,#fbfaf6_60%)] p-5 shadow-[var(--shadow-card)] sm:p-6">
+              <p className="flex items-center gap-2 font-display text-[20px] font-medium">
+                <CalendarClock className="size-5 text-gold-ink" /> Times you offered
+              </p>
+              <p className="mt-1 text-[13.5px] text-ink-2">Your mentor will confirm one of these. You&apos;ll be notified straight away.</p>
+              <ol className="mt-4 grid gap-2 sm:grid-cols-3">
+                {offered.map((d, i) => (
+                  <li key={d.toISOString()} className="flex items-center gap-3 rounded-[16px] border border-gold/30 bg-surface px-3.5 py-3">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-gold text-[12px] font-bold text-white">{i + 1}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-[14px] font-semibold">{formatDate(d, tz)}</span>
+                      <span className="block text-[12.5px] text-ink-2 tabular">{formatTime(d, tz)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )
+        ) : (
+          <p className="text-[14px] text-ink-2">
+            {formatDate(start, tz)} · {formatTimeRange(start, end, tz)}
+          </p>
+        )}
+
         {appointment.mode === "CHAT" && appointment.status !== "PENDING" && appointment.status !== "DECLINED" ? (
           <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -108,12 +165,12 @@ export default async function AppointmentPage({
             <MeetingLinkBlock provider={appointment.meetingProvider} url={appointment.meetingUrl} />
             {changedTime ? (
               <p className="mt-3 text-[13px] text-ink-2">
-                Note: the time was adjusted from your request to fit the consultant&apos;s calendar.
+                Note: your mentor set a different time from the ones you offered, to fit their calendar.
               </p>
             ) : null}
             {appointment.adminNote ? (
               <div className="mt-4 rounded-[var(--radius-md)] bg-sunken px-4 py-3 text-[13.5px] leading-relaxed">
-                <p className="mb-1 text-[12px] font-medium text-ink-3">Note from our team</p>
+                <p className="mb-1 text-[12px] font-medium text-ink-3">Note from your mentor</p>
                 {appointment.adminNote}
               </div>
             ) : null}
@@ -135,19 +192,19 @@ export default async function AppointmentPage({
           <Card>
             <CardHeader title="Details" />
             <dl className="divide-y divide-line px-5">
-              <Detail label="Mentor">
-                <Link href={`/consultants/${appointment.consultant.slug}`} className="inline-flex items-center gap-2 hover:underline">
-                  <Avatar name={appointment.consultant.name} src={appointment.consultant.avatarUrl} size={22} />
-                  {appointment.consultant.name}
-                </Link>
+              <Detail label="Type">
+                {emergency ? "Emergency · " : "Standard · "}
+                {appointment.mode === "CHAT" ? "Chat (in app)" : "Call (video link)"}
               </Detail>
-              <Detail label="Type">{appointment.mode === "CHAT" ? "Chat (in app)" : "Call (video link)"}</Detail>
               <Detail label="Length">{appointment.durationMinutes} minutes</Detail>
               <Detail label="Fee">{formatMoney(appointment.priceMinor)}</Detail>
               {changedTime ? (
-                <Detail label="You asked for">
-                  {formatDate(appointment.requestedStart, tz)} ·{" "}
-                  {formatTimeRange(appointment.requestedStart, addMinutes(appointment.requestedStart, appointment.durationMinutes), tz)}
+                <Detail label="You offered">
+                  {offered.map((d) => (
+                    <span key={d.toISOString()} className="block tabular">
+                      {formatDate(d, tz)} · {formatTimeRange(d, addMinutes(d, appointment.durationMinutes), tz)}
+                    </span>
+                  ))}
                 </Detail>
               ) : null}
               {appointment.details ? <Detail label="Your notes"><p className="whitespace-pre-line">{appointment.details}</p></Detail> : null}
@@ -162,8 +219,8 @@ export default async function AppointmentPage({
 
         {["COMPLETED", "DECLINED", "CANCELLED"].includes(appointment.status) ? (
           <div className="flex justify-center pt-2">
-            <ButtonLink href={`/consultants/${appointment.consultant.slug}`} variant="secondary">
-              Book with {appointment.consultant.name.split(" ")[0]} again
+            <ButtonLink href={`/book?mode=${appointment.mode}`} variant="secondary">
+              Book another session
             </ButtonLink>
           </div>
         ) : null}

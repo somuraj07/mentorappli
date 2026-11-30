@@ -27,8 +27,8 @@ export default function PrivacyPage() {
       </ul>
       <h3>When you book and attend sessions</h3>
       <ul>
-        <li>The mentor, session type (chat or call), date, time and length you choose.</li>
-        <li>The topic and any details you write for the mentor.</li>
+        <li>The session type (chat or call), date, time and length you choose.</li>
+        <li>The topic and any details you write for your mentor.</li>
         <li>Messages sent in the in-app chat for your session.</li>
       </ul>
       <h3>When you pay</h3>
@@ -61,8 +61,10 @@ export default function PrivacyPage() {
 
       <h2>Who can see it</h2>
       <ul>
-        <li><strong>Your mentor</strong>: your name, the session&apos;s topic, details and time, and the session chat.</li>
-        <li><strong>Our team</strong>: authorised staff who run bookings, payments and support. Staff actions are recorded in an audit log.</li>
+        <li>
+          <strong>Your mentor</strong>, who also runs bookings, payments and support: your name, contact details, the session&apos;s topic, details
+          and time, payments, and the session chat. Their actions in the admin are recorded in an audit log.
+        </li>
         <li>
           <strong>Service providers</strong> who process data for us under contract: our database and file hosting provider (Supabase), Google (if
           you use Google sign-in, and for the email inbox that receives our bank&apos;s payment alerts), and our bank and the UPI network to move money.
@@ -71,8 +73,8 @@ export default function PrivacyPage() {
       </ul>
       <p>We don&apos;t sell or rent your personal data.</p>
       <p>
-        What you share in sessions can be personal. Share only what you&apos;re comfortable with: mentors are independent people, not doctors,
-        lawyers or therapists.
+        What you share in sessions can be personal. Share only what you&apos;re comfortable with: your mentor is not a doctor,
+        lawyer or therapist.
       </p>
 
       <h2>How long we keep it</h2>
@@ -103,7 +105,7 @@ export default function PrivacyPage() {
 
       <h2>Security</h2>
       <p>
-        Connections are encrypted (HTTPS), passwords are hashed, access to data is limited by role, and staff actions are logged. No system is
+        Connections are encrypted (HTTPS), passwords are hashed, access to data is limited by role, and admin actions are logged. No system is
         perfectly secure; if a breach affects you, we&apos;ll tell you and the Data Protection Board as the law requires.
       </p>
 

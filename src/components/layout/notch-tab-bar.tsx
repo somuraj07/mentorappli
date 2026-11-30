@@ -16,8 +16,8 @@ export interface NotchItem {
 }
 
 /**
- * Phone tab bar: a white bar pinned to the bottom edge. The active tab sits in a
- * soft green pill with its icon filled green; the others are grey outlines.
+ * Phone tab bar: a rounded card floating above the bottom edge. The active tab
+ * sits in a soft sage pill; the others are plain outline icons.
  * (Name kept from the earlier notched version so callers don't change.)
  */
 export function NotchTabBar({
@@ -35,17 +35,17 @@ export function NotchTabBar({
     <nav
       aria-label={label}
       className={cn(
-        "fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 shadow-[0_-8px_24px_-16px_rgb(23_33_27/0.25)] backdrop-blur-md",
+        "fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 mx-auto max-w-lg rounded-[28px] border border-line bg-surface/95 p-2 shadow-[0_18px_40px_-18px_rgb(23_45_28/0.35),0_2px_6px_rgb(23_45_28/0.06)] backdrop-blur-md",
         className,
       )}
     >
-      <ul className="mx-auto grid max-w-lg gap-1" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+      <ul className="grid gap-1" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
         {items.map((item) => {
           const active = item.key === activeKey;
           const Icon = item.icon;
           const cls = cn(
-            "flex h-14 w-full min-w-0 flex-col items-center justify-center gap-1 rounded-[16px] text-[11px] transition-colors",
-            active ? "bg-accent-soft font-semibold text-accent-strong" : "text-ink-3 hover:text-ink-2",
+            "flex h-[58px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-[20px] text-[12px] transition-colors duration-200",
+            active ? "bg-accent-soft font-semibold text-accent-strong" : "font-medium text-ink-2 hover:text-ink",
           );
           const body = (
             <>
@@ -53,9 +53,7 @@ export function NotchTabBar({
                 <Icon
                   aria-hidden
                   className="size-[22px]"
-                  strokeWidth={active ? 2 : 1.6}
-                  fill={active ? "currentColor" : "none"}
-                  fillOpacity={active ? 0.18 : 0}
+                  strokeWidth={active ? 2 : 1.7}
                 />
                 {item.badge ? (
                   <span className="absolute -right-2.5 -top-1.5 min-w-4 rounded-full bg-danger px-1 text-center text-[10px] font-semibold leading-4 text-white tabular">

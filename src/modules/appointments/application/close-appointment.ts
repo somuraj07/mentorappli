@@ -1,6 +1,5 @@
 import { ConcurrencyError, NotFoundError } from "@/core/errors/app-error";
-import { isOperator } from "@/modules/identity/domain/role";
-import { canOperateConsultant, type ScopedActor } from "@/modules/identity/domain/scope";
+import { isAdmin, type Role } from "@/modules/identity/domain/role";
 import type { Appointment } from "../domain/appointment";
 import type { AppointmentRepository, Clock, EventDispatcher } from "./ports";
 
@@ -49,18 +48,17 @@ type CancelInput = {
   appointmentId: string;
   expectedVersion?: number;
   reason: string | null;
-  actor: ScopedActor;
+  actor: { id: string; role: Role };
 };
 
 export class CancelAppointment extends Transition<CancelInput> {
   protected canSee(appointment: Appointment, input: CancelInput) {
-    return canOperateConsultant(input.actor, appointment.consultantId) || appointment.userId === input.actor.id;
+    return isAdmin(input.actor.role) || appointment.userId === input.actor.id;
   }
 
   protected apply(appointment: Appointment, input: CancelInput) {
     appointment.cancel({
-      // Staff and the session's own mentor cancel on the business side.
-      by: isOperator(input.actor.role) && appointment.userId !== input.actor.id ? "ADMIN" : "CLIENT",
+      by: isAdmin(input.actor.role) && appointment.userId !== input.actor.id ? "ADMIN" : "CLIENT",
       reason: input.reason,
       now: this.clock.now(),
     });

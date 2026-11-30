@@ -5,33 +5,41 @@ import { AppointmentsTable } from "@/components/admin/appointments-table";
 import { Stat } from "@/components/admin/stat";
 import { bannerPrimary, bannerSecondary } from "@/components/home/sections";
 import { ButtonLink } from "@/components/ui/button";
-import { Avatar, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/primitives";
+import { Alert, Avatar, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/primitives";
 import { addMinutes, dateKeyInZone, wallClockToInstant } from "@/core/time/zoned";
 import { formatDate, formatMoney, formatRelative, formatTime } from "@/lib/format";
-import { isSuperAdmin, ROLE_LABEL, isRole } from "@/modules/identity/domain/role";
 import { requirePortal } from "@/modules/identity/presentation/guards";
 import { container } from "@/server/container";
 
 export const metadata: Metadata = { title: "Overview" };
 
 export default async function AdminOverviewPage() {
-  const actor = await requirePortal("STAFF");
+  const actor = await requirePortal("ADMIN");
   const tz = actor.timezone;
 
   const today = dateKeyInZone(new Date(), tz);
   const dayStart = wallClockToInstant(today, 0, tz);
   const dayEnd = addMinutes(dayStart, 24 * 60);
-  const superAdmin = isSuperAdmin(actor.role);
   const ago30 = addMinutes(new Date(), -30 * 24 * 60);
-  const [o, platform, recentActivity] = await Promise.all([
+  const [o, platform, recentActivity, practice] = await Promise.all([
     container().appointments.queries.adminOverview({ dayStart, dayEnd }),
-    superAdmin ? container().stats.summary(ago30) : null,
-    superAdmin ? container().audit.list({ page: 1, pageSize: 8 }) : null,
+    container().stats.summary(ago30),
+    container().audit.list({ page: 1, pageSize: 8 }),
+    container().practice.repo.get(),
   ]);
 
   return (
     <div className="flex flex-col gap-8">
-      <PageHeader title="Overview" description={`${formatDate(new Date(), tz)} · ${ROLE_LABEL[actor.role]}`} />
+      <PageHeader title="Overview" description={formatDate(new Date(), tz)} />
+
+      {!practice.isActive ? (
+        <Alert tone="warning">
+          Bookings are closed, so clients can&apos;t request sessions.{" "}
+          <Link href="/admin/settings" className="font-medium underline">
+            {practice.availability.length ? "Open bookings" : "Set your prices and hours"}
+          </Link>
+        </Alert>
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section className="bg-banner flex flex-col justify-between gap-8 rounded-[22px] p-6 text-white shadow-[var(--shadow-pop)] sm:p-8">
@@ -76,12 +84,10 @@ export default async function AdminOverviewPage() {
         </dl>
       </div>
 
-      {platform && recentActivity ? (
-        <section className="flex flex-col gap-4">
+      <section className="flex flex-col gap-4">
           <div className="flex items-end justify-between">
             <div>
-              <h2 className="text-[18px] tracking-[-0.01em]">Platform, last 30 days</h2>
-              <p className="mt-1 text-[13px] text-ink-3">Only super admins see this</p>
+              <h2 className="text-[18px] tracking-[-0.01em]">Last 30 days</h2>
             </div>
             <Link href="/admin/activity" className="inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink">
               Activity log <ArrowRight className="size-3.5" />
@@ -91,28 +97,26 @@ export default async function AdminOverviewPage() {
             <Stat label="Clients" value={platform.clients} hint={`+${platform.newClients} new`} />
             <Stat label="Booked value" value={formatMoney(platform.bookedRevenueMinor)} hint="Confirmed + completed" />
             <Stat label="Chat / call requests" value={`${platform.chatRequests} / ${platform.callRequests}`} />
-            <Stat label="Chat messages" value={platform.messages} hint={`${platform.mentors} mentors · ${platform.admins} staff`} />
+            <Stat label="Chat messages" value={platform.messages} />
           </div>
           <Card className="overflow-hidden">
-            <CardHeader title="Latest staff actions" />
+            <CardHeader title="Your latest actions" />
             {recentActivity.items.length ? (
               <ol className="divide-y divide-line">
                 {recentActivity.items.map((e) => (
                   <li key={e.id} className="px-4 py-3 text-[13.5px] sm:px-5">
                     <p className="leading-snug">{e.summary}</p>
                     <p className="mt-0.5 text-[12px] text-ink-3">
-                      {e.actor?.name ?? "System"}
-                      {e.actor && isRole(e.actor.role) ? ` · ${ROLE_LABEL[e.actor.role]}` : ""} · {formatRelative(e.createdAt)}
+                      {e.actor?.name ?? "System"} · {formatRelative(e.createdAt)}
                     </p>
                   </li>
                 ))}
               </ol>
             ) : (
-              <EmptyState title="No staff actions yet" />
+              <EmptyState title="Nothing yet" />
             )}
           </Card>
         </section>
-      ) : null}
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="overflow-hidden">
@@ -150,7 +154,7 @@ export default async function AdminOverviewPage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[13.5px] font-medium">{s.topic}</p>
                         <p className="mt-0.5 flex items-center gap-1.5 truncate text-[12.5px] text-ink-2">
-                          <Avatar name={s.client.name} size={16} /> {s.client.name} → {s.consultant.name}
+                          <Avatar name={s.client.name} size={16} /> {s.client.name}
                         </p>
                       </div>
                       {live ? <span className="flex items-center gap-1.5 self-center text-[12px] text-success"><span className="size-1.5 rounded-full bg-success" />Live</span> : null}

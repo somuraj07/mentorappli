@@ -51,9 +51,9 @@ export interface UpiGateway {
 }
 
 export interface PaymentNotifier {
-  paymentConfirmed(input: { userId: string; consultantName: string; appointmentId: string | null; amountMinor: number }): Promise<void>;
+  paymentConfirmed(input: { userId: string; appointmentId: string | null; amountMinor: number }): Promise<void>;
   paymentRejected(input: { userId: string; paymentId: string; reason: string }): Promise<void>;
-  /** Super admins: money arrived but something needs a human (underpaid, booking failed, refund due). */
+  /** The admin: money arrived but something needs a human (underpaid, booking failed, refund due). */
   needsAttention(input: { title: string; body: string; paymentId: string }): Promise<void>;
 }
 

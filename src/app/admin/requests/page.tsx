@@ -6,7 +6,7 @@ import { requirePortal } from "@/modules/identity/presentation/guards";
 export const metadata: Metadata = { title: "Requests" };
 
 export default async function AdminRequestsPage({ searchParams }: { searchParams: Promise<ListParams> }) {
-  const actor = await requirePortal("STAFF");
+  const actor = await requirePortal("ADMIN");
   return (
     <div className="flex flex-col gap-6">
       <PageHeader

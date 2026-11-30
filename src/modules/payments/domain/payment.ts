@@ -31,7 +31,12 @@ export const SETTLEABLE: readonly PaymentStatus[] = [PaymentStatus.PENDING, Paym
 /** What the client asked to book; becomes the appointment once paid. */
 export const bookingSchema = z.object({
   mode: z.enum(["CHAT", "CALL"]),
+  /** Absent on payments made before booking kinds existed: those were standard. */
+  kind: z.enum(["STANDARD", "EMERGENCY"]).default("STANDARD"),
+  /** First offered time (standard) or the order time (emergency). Kept for older readers. */
   start: z.iso.datetime({ offset: true }),
+  /** Every offered time. Absent on older payments (then just `start`); empty for emergencies. */
+  starts: z.array(z.iso.datetime({ offset: true })).optional(),
   durationMinutes: z.number().int().positive(),
   topic: z.string(),
   details: z.string().nullable(),

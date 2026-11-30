@@ -8,21 +8,19 @@ import { formatDateTime, formatRelative } from "@/lib/format";
 import { roomState } from "@/modules/chat/domain/chat-policy";
 import { container } from "@/server/container";
 
-/** Chat inbox. Admin portal: every mentor. Mentor portal: `consultantId` scopes it to theirs. */
+/** The admin's chat inbox. */
 export async function ChatListView({
   basePath,
   timeZone,
   sp,
-  consultantId,
 }: {
   basePath: string;
   timeZone: string;
   sp: { scope?: string; q?: string };
-  consultantId?: string;
 }) {
   const scope = sp.scope === "all" ? "all" : "active";
   const q = sp.q?.slice(0, 100);
-  const rooms = await container().chat.repo.listRooms({ scope, search: q, take: 100, consultantId });
+  const rooms = await container().chat.repo.listRooms({ scope, search: q, take: 100 });
   const now = new Date();
 
   // Rooms waiting on us float to the top.
@@ -55,7 +53,7 @@ export async function ChatListView({
           {scope === "all" ? <input type="hidden" name="scope" value="all" /> : null}
           <div className="relative max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <Input name="q" defaultValue={q} placeholder="Search client, mentor or topic" className="pl-8" aria-label="Search chats" />
+            <Input name="q" defaultValue={q} placeholder="Search client or topic" className="pl-8" aria-label="Search chats" />
           </div>
         </form>
 
@@ -81,7 +79,6 @@ export async function ChatListView({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline gap-2">
                         <p className={cn("truncate text-[14.5px]", needsReply ? "font-semibold" : "font-medium")}>{r.client.name}</p>
-                        <span className="truncate text-[12.5px] text-ink-3">with {r.consultant.name}</span>
                         <span className="ml-auto shrink-0 text-[12px] text-ink-3">
                           {r.lastMessage ? formatRelative(r.lastMessage.createdAt, now) : r.scheduledStart ? formatDateTime(r.scheduledStart, timeZone) : ""}
                         </span>
@@ -90,7 +87,7 @@ export async function ChatListView({
                       <div className="mt-1 flex items-center gap-2">
                         <p className={cn("min-w-0 flex-1 truncate text-[13px]", needsReply ? "text-ink" : "text-ink-3")}>
                           {r.lastMessage
-                            ? `${r.lastMessage.system ? "" : r.lastMessage.fromClient ? "" : "You/team: "}${r.lastMessage.body.replace(/\{\{t:[^}]+\}\}/g, "the scheduled time")}`
+                            ? `${r.lastMessage.system ? "" : r.lastMessage.fromClient ? "" : "You: "}${r.lastMessage.body.replace(/\{\{t:[^}]+\}\}/g, "the scheduled time")}`
                             : "No messages yet"}
                         </p>
                         {needsReply ? <Badge tone="accent">Reply</Badge> : null}

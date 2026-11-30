@@ -9,8 +9,8 @@ export class InAppPaymentNotifier implements PaymentNotifier {
     private readonly mailer: Mailer,
   ) {}
 
-  async paymentConfirmed(input: { userId: string; consultantName: string; appointmentId: string | null; amountMinor: number }) {
-    const body = `We received ${formatMoney(input.amountMinor)}. Your request has gone to ${input.consultantName}; you'll hear back once it's confirmed.`;
+  async paymentConfirmed(input: { userId: string; appointmentId: string | null; amountMinor: number }) {
+    const body = `We received ${formatMoney(input.amountMinor)}. Your request has been sent; you'll hear back once your time is confirmed.`;
     await this.notifications.createMany([
       { userId: input.userId, title: "Payment received", body, href: input.appointmentId ? `/appointments/${input.appointmentId}` : "/appointments" },
     ]);
@@ -23,7 +23,7 @@ export class InAppPaymentNotifier implements PaymentNotifier {
   }
 
   async needsAttention(input: { title: string; body: string; paymentId: string }) {
-    const admins = await this.directory.superAdminRecipients();
+    const admins = await this.directory.adminRecipients();
     await this.notifications.createMany(admins.map((a) => ({ userId: a.id, title: input.title, body: input.body, href: `/admin/payments?focus=${input.paymentId}` })));
     await Promise.all(admins.map((a) => this.mailer.send({ to: a.email, subject: input.title, text: input.body })));
   }

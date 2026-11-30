@@ -7,32 +7,35 @@ export const isSessionMode = (v: unknown): v is SessionMode => v === "CHAT" || v
 
 export const SESSION_MODE_LABEL: Record<SessionMode, string> = { CHAT: "Chat", CALL: "Call" };
 
-export interface Consultant {
+/** Standard: client offers times, admin confirms one. Emergency: talk now, at a higher rate. */
+export const BookingKind = { STANDARD: "STANDARD", EMERGENCY: "EMERGENCY" } as const;
+export type BookingKind = (typeof BookingKind)[keyof typeof BookingKind];
+export const BOOKING_KIND_LABEL: Record<BookingKind, string> = { STANDARD: "Standard", EMERGENCY: "Emergency" };
+
+/**
+ * The practice: what the one admin (who is also the only mentor) offers.
+ * There is exactly one. Clients see its prices and hours, never a profile.
+ */
+export interface Practice {
   id: string;
-  slug: string;
-  name: string;
-  headline: string;
-  bio: string;
-  expertise: string[];
-  languages: string[];
-  yearsExperience: number;
   /** Paise per minute. */
   chatRate: number;
   /** Paise per minute. */
   callRate: number;
+  /** Paise per minute, for emergency (talk now) sessions. */
+  emergencyChatRate: number;
+  /** Paise per minute, for emergency (talk now) sessions. */
+  emergencyCallRate: number;
   timezone: string;
-  avatarUrl: string | null;
-  /** Listed to clients. */
+  /** Whether clients can book right now. */
   isActive: boolean;
-  /** The MENTOR login running this profile, if one was issued. */
-  userId: string | null;
 }
 
-export interface ConsultantWithSchedule extends Consultant {
+export interface PracticeWithSchedule extends Practice {
   availability: AvailabilityWindow[];
 }
 
-/** The areas mentors are listed under. Mentors may add their own tags too. */
+/** What a client can pick as the topic of a session. */
 export const MENTORSHIP_CATEGORIES = [
   "Startup",
   "Political strategy",
@@ -48,22 +51,29 @@ export const MENTORSHIP_CATEGORIES = [
   "Avoid unnecessary disturbance",
   "Avoid dangers & risky situations",
   "Avoid depression circumstances",
+  "Something else",
 ] as const;
 
-export const rateFor = (c: Pick<Consultant, "chatRate" | "callRate">, mode: SessionMode) =>
-  mode === SessionMode.CHAT ? c.chatRate : c.callRate;
+/** The topics shown as cards on the home page and dashboard ("Something else" stays in the booking form only). */
+export const TOPIC_CARDS = MENTORSHIP_CATEGORIES.filter((t) => t !== "Something else");
+
+export type MentorshipCategory = (typeof MENTORSHIP_CATEGORIES)[number];
+
+export const isMentorshipCategory = (v: unknown): v is MentorshipCategory =>
+  (MENTORSHIP_CATEGORIES as readonly unknown[]).includes(v);
+
+export const rateFor = (
+  c: Pick<Practice, "chatRate" | "callRate"> & Partial<Pick<Practice, "emergencyChatRate" | "emergencyCallRate">>,
+  mode: SessionMode,
+  kind: BookingKind = BookingKind.STANDARD,
+) =>
+  kind === BookingKind.EMERGENCY
+    ? (mode === SessionMode.CHAT ? c.emergencyChatRate : c.emergencyCallRate) ?? 0
+    : mode === SessionMode.CHAT
+      ? c.chatRate
+      : c.callRate;
 
 /** Session price: per-minute rate × length, in paise. */
 export function priceFor(ratePerMinute: number, durationMinutes: number): number {
   return ratePerMinute * durationMinutes;
-}
-
-export function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
 }

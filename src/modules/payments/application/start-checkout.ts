@@ -31,9 +31,12 @@ export class StartCheckout {
       return { kind: "free", appointmentId: id };
     }
 
+    const starts = [...input.starts].sort((a, b) => a.getTime() - b.getTime());
     const booking: Booking = {
       mode: input.mode,
-      start: input.start.toISOString(),
+      kind: input.kind,
+      start: (starts[0] ?? this.clock.now()).toISOString(),
+      starts: starts.map((d) => d.toISOString()),
       durationMinutes: input.durationMinutes,
       topic: input.topic,
       details: input.details,
@@ -60,7 +63,7 @@ export class StartCheckout {
         orderId: payment.id,
         amountMinor: payment.amountMinor,
         customer: input.customer,
-        note: `${input.durationMinutes} min ${input.mode === "CHAT" ? "chat" : "call"} with ${prepared.consultantName}`.slice(0, 80),
+        note: `${input.kind === "EMERGENCY" ? "Emergency " : ""}${input.durationMinutes} min ${input.mode === "CHAT" ? "chat" : "call"} session`.slice(0, 80),
         metadata: { paymentId: payment.id, consultantId: prepared.consultantId },
       });
       if (gw.orderId !== payment.id || gw.amountMinor !== payment.amountMinor) {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ChatRoom } from "@/components/chat/chat-room";
+import { BUSINESS } from "@/config/business";
 import { formatDateTime } from "@/lib/format";
 import { loadChatRoom } from "@/modules/chat/presentation/load-room";
 import { requirePortal } from "@/modules/identity/presentation/guards";
@@ -16,10 +17,10 @@ export default async function ClientChatPage({ params }: { params: Promise<{ id:
     <ChatRoom
       {...props}
       header={{
-        title: room.consultant.name,
-        subtitle: room.scheduledStart ? `${room.topic} · ${formatDateTime(room.scheduledStart, actor.timezone)}` : room.topic,
-        avatarName: room.consultant.name,
-        avatarUrl: room.consultant.avatarUrl,
+        title: room.topic,
+        subtitle: room.scheduledStart ? `Your mentor · ${formatDateTime(room.scheduledStart, actor.timezone)}` : "Your mentor",
+        avatarName: BUSINESS.brand,
+        avatarUrl: null,
         backHref: `/appointments/${room.id}`,
       }}
     />

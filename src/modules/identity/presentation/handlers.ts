@@ -10,7 +10,8 @@ import { optionalText, requiredText } from "@/core/validation/fields";
 import { BUSINESS } from "@/config/business";
 import { container } from "@/server/container";
 import { PASSWORD_MIN_LENGTH } from "../domain/user";
-import { Role, ROLE_LABEL } from "../domain/role";
+import { ageFrom, GENDERS, isAvatarDataUrl, MAX_AGE, MIN_AGE, RELIGIONS } from "../domain/profile";
+import { Role } from "../domain/role";
 import { googleSignInEnabled, signIn, signOut, SIGNUP_TZ_COOKIE } from "./auth";
 import { safeCallbackUrl } from "./routing-policy";
 
@@ -103,90 +104,37 @@ export const register = defineAction(
 
 const password = z.string().min(PASSWORD_MIN_LENGTH, `Use at least ${PASSWORD_MIN_LENGTH} characters`).max(128);
 
-function revalidateStaff() {
-  revalidatePath("/admin/team");
+function revalidateClients() {
   revalidatePath("/admin/users");
   revalidatePath("/admin/activity");
 }
 
-/** Super admin issues login credentials for a new staff member. */
-export const createStaffAccount = defineAction(
-  {
-    access: Role.SUPER_ADMIN,
-    input: z.object({
-      name: requiredText("Name", 80),
-      email: z.email("Enter a valid email"),
-      phone: optionalText(20),
-      password,
-      role: z.enum([Role.ADMIN, Role.SUPER_ADMIN]),
-    }),
-  },
-  async (input, { actor }) => {
-    const { identity, audit } = container();
-    const user = await identity.createStaff.execute({ ...input, actorId: actor.id, timezone: actor.timezone });
-    await audit.record({
-      actorId: actor.id,
-      action: "user.staff_created",
-      entityType: "user",
-      entityId: user.id,
-      summary: `Created ${ROLE_LABEL[user.role].toLowerCase()} login for ${user.name} (${user.email})`,
-    });
-    revalidateStaff();
-    return { data: { id: user.id, email: user.email }, message: `Login created for ${user.name}` };
-  },
-);
-
-export const changeUserRole = defineAction(
-  {
-    access: Role.SUPER_ADMIN,
-    input: z.object({ userId: z.string().min(1), role: z.enum([Role.USER, Role.ADMIN, Role.SUPER_ADMIN]) }),
-  },
-  async ({ userId, role }, { actor }) => {
-    const user = await container().identity.changeRole.execute({ actorId: actor.id, userId, role });
-    await container().audit.record({
-      actorId: actor.id,
-      action: "user.role_changed",
-      entityType: "user",
-      entityId: userId,
-      summary: `Changed ${user.name}'s role to ${ROLE_LABEL[role]}`,
-    });
-    revalidateStaff();
-    return { data: undefined, message: `${user.name} is now ${ROLE_LABEL[role].toLowerCase()}` };
-  },
-);
-
 export const setUserActive = defineAction(
   {
-    access: Role.SUPER_ADMIN,
+    access: Role.ADMIN,
     input: z.object({ userId: z.string().min(1), isActive: z.preprocess((v) => v === true || v === "true", z.boolean()) }),
   },
   async ({ userId, isActive }, { actor }) => {
     const user = await container().identity.setActive.execute({ actorId: actor.id, userId, isActive });
-    // A suspended mentor's profile comes off the listing; they re-activate it after reinstatement.
-    if (!isActive && user.role === Role.MENTOR) {
-      await container().consultants.repo.hideByUserId(user.id);
-      revalidatePath("/consultants", "layout");
-      revalidatePath("/admin/consultants", "layout");
-    }
     await container().audit.record({
       actorId: actor.id,
       action: isActive ? "user.reactivated" : "user.suspended",
       entityType: "user",
       entityId: userId,
-      summary: `${isActive ? "Reactivated" : "Suspended"} ${user.name} (${ROLE_LABEL[user.role].toLowerCase()})`,
+      summary: `${isActive ? "Reactivated" : "Suspended"} client ${user.name}`,
     });
-    revalidateStaff();
+    revalidateClients();
     return { data: undefined, message: isActive ? `${user.name} can sign in again` : `${user.name} is suspended and signed out` };
   },
 );
 
 export const resetUserPassword = defineAction(
   {
-    access: Role.SUPER_ADMIN,
+    access: Role.ADMIN,
     input: z.object({ userId: z.string().min(1), password }),
   },
   async ({ userId, password: next }, { actor }) => {
-    const user = await container().identity.resetPassword.execute({ userId, password: next });
+    const user = await container().identity.resetPassword.execute({ actorId: actor.id, userId, password: next });
     await container().audit.record({
       actorId: actor.id,
       action: "user.password_reset",
@@ -194,37 +142,8 @@ export const resetUserPassword = defineAction(
       entityId: userId,
       summary: `Reset the password for ${user.name}`,
     });
-    revalidateStaff();
+    revalidateClients();
     return { data: undefined, message: `New password set for ${user.name}. Share it with them privately.` };
-  },
-);
-
-/** Super admin issues sign-in credentials for a mentor profile. */
-export const issueMentorLogin = defineAction(
-  {
-    access: Role.SUPER_ADMIN,
-    input: z.object({
-      consultantId: z.string().min(1).max(64),
-      email: z.email("Enter a valid email"),
-      phone: optionalText(20),
-      password,
-    }),
-  },
-  async (input, { actor }) => {
-    const { identity, audit } = container();
-    const user = await identity.issueMentorLogin.execute({ ...input, actorId: actor.id });
-    await container().consultants.catalog.invalidateAll();
-    await audit.record({
-      actorId: actor.id,
-      action: "user.mentor_login_issued",
-      entityType: "consultant",
-      entityId: input.consultantId,
-      summary: `Issued a mentor login for ${user.name} (${user.email}). Profile hidden until they activate it.`,
-    });
-    revalidateStaff();
-    revalidatePath("/admin/consultants", "layout");
-    revalidatePath("/consultants", "layout");
-    return { data: { id: user.id, email: user.email }, message: `Login created for ${user.name}` };
   },
 );
 
@@ -244,6 +163,72 @@ export const deleteMyAccount = defineAction(
       summary: "A client deleted their account (personal data erased)",
     });
     await signOut({ redirectTo: "/?account=deleted" });
+  },
+);
+
+const blankToNull = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Keep it under ${max} characters`)
+    .optional()
+    .transform((v) => (v ? v : null));
+
+/** A client edits their own profile. Every field but the name is optional. */
+export const updateMyProfile = defineAction(
+  {
+    access: Role.USER,
+    input: z.object({
+      name: requiredText("Name", 80),
+      phone: blankToNull(20).refine((v) => v === null || /^\+?[0-9 ()-]{7,20}$/.test(v), "Enter a valid phone number"),
+      dateOfBirth: z
+        .string()
+        .optional()
+        .transform((v, ctx) => {
+          if (!v) return null;
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) {
+            ctx.addIssue({ code: "custom", message: "Pick a date" });
+            return z.NEVER;
+          }
+          const d = new Date(`${v}T00:00:00Z`);
+          const age = ageFrom(d);
+          if (Number.isNaN(d.getTime()) || age < MIN_AGE || age > MAX_AGE) {
+            ctx.addIssue({ code: "custom", message: `You must be ${MIN_AGE} or older` });
+            return z.NEVER;
+          }
+          return d;
+        }),
+      gender: blankToNull(40).refine((v) => v === null || (GENDERS as readonly string[]).includes(v), "Pick an option"),
+      religion: blankToNull(40).refine((v) => v === null || (RELIGIONS as readonly string[]).includes(v), "Pick an option"),
+      profession: blankToNull(80),
+      addressLine: blankToNull(200),
+      city: blankToNull(80),
+      state: blankToNull(80),
+      postalCode: blankToNull(12).refine((v) => v === null || /^[A-Za-z0-9 -]{3,12}$/.test(v), "Enter a valid PIN / postal code"),
+      country: blankToNull(80),
+    }),
+  },
+  async (input, { actor }) => {
+    await container().identity.users.updateProfile(actor.id, input);
+    revalidatePath("/profile");
+    revalidatePath("/settings");
+    revalidatePath("/", "layout");
+    return { data: undefined, message: "Profile saved" };
+  },
+);
+
+/** Sets (or, with an empty value, removes) the client's profile photo. */
+export const updateMyAvatar = defineAction(
+  {
+    access: Role.USER,
+    input: z.object({
+      avatar: z.string().refine((v) => v === "" || isAvatarDataUrl(v), "Use a JPG, PNG or WebP image"),
+    }),
+  },
+  async ({ avatar }, { actor }) => {
+    await container().identity.users.setAvatar(actor.id, avatar || null);
+    revalidatePath("/", "layout");
+    return { data: undefined, message: avatar ? "Photo updated" : "Photo removed" };
   },
 );
 

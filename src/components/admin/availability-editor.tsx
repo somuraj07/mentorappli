@@ -20,15 +20,7 @@ const toMinutes = (v: string) => {
 // Monday-first for editing; matches how people think about a work week.
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-export function AvailabilityEditor({
-  consultantId,
-  timeZone,
-  initial,
-}: {
-  consultantId: string;
-  timeZone: string;
-  initial: AvailabilityWindow[];
-}) {
+export function AvailabilityEditor({ timeZone, initial }: { timeZone: string; initial: AvailabilityWindow[] }) {
   const [days, setDays] = useState<Record<number, Row[]>>(() => {
     const map: Record<number, Row[]> = {};
     for (let d = 0; d < 7; d++) {
@@ -61,7 +53,6 @@ export function AvailabilityEditor({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col">
-      <input type="hidden" name="consultantId" value={consultantId} />
       <input type="hidden" name="windows" value={JSON.stringify(windows)} />
 
       <p className="px-5 pt-4 text-[12.5px] text-ink-3">All times in {timeZone.replace(/_/g, " ")}.</p>

@@ -288,10 +288,9 @@ function Bubble({
     );
   }
 
-  const senderIsStaff = m.sender.role !== "USER";
-  const staffRole = m.sender.role === "SUPER_ADMIN" ? "Super admin" : m.sender.role === "MENTOR" ? "Mentor" : "Admin";
+  const senderIsMentor = m.sender.role === "ADMIN";
   const label =
-    viewerSide === "client" ? (senderIsStaff ? `${m.sender.name} · Mentor` : m.sender.name) : senderIsStaff ? `${m.sender.name} · ${staffRole}` : `${m.sender.name} · Client`;
+    viewerSide === "client" ? (senderIsMentor ? `${m.sender.name} · Mentor` : m.sender.name) : senderIsMentor ? `${m.sender.name} · You` : `${m.sender.name} · Client`;
 
   return (
     <div className={cn("flex flex-col", mine ? "items-end" : "items-start")}>

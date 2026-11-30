@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { logger } from "@/core/logger";
-import { canAccessRoom, presentForViewer, sideIn } from "@/modules/chat/application/send-message";
+import { canAccessRoom } from "@/modules/chat/application/send-message";
 import { roomState, type RoomState } from "@/modules/chat/domain/chat-policy";
 import { currentActor } from "@/modules/identity/presentation/guards";
 import { container } from "@/server/container";
@@ -28,7 +28,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { repo, hub } = container().chat;
   const room = await repo.findRoom(appointmentId);
   if (!room || room.mode !== "CHAT" || !canAccessRoom(room, actor)) return new Response("Not found", { status: 404 });
-  const side = sideIn(room, actor);
 
   const resumeFrom = request.headers.get("last-event-id") ?? request.nextUrl.searchParams.get("after");
   let cursor: Date | undefined = resumeFrom && !Number.isNaN(Date.parse(resumeFrom)) ? new Date(resumeFrom) : undefined;
@@ -75,7 +74,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             const batch = await repo.listMessages(appointmentId, { after: cursor });
             for (const m of batch) {
               if (seenAtCursor.has(m.id)) continue;
-              send("message", { ...presentForViewer(m, room, side), createdAt: m.createdAt.toISOString() }, m.createdAt.toISOString());
+              send("message", { ...m, createdAt: m.createdAt.toISOString() }, m.createdAt.toISOString());
               if (!cursor || m.createdAt.getTime() > cursor.getTime()) {
                 cursor = m.createdAt;
                 seenAtCursor.clear();

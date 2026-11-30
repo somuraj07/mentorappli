@@ -12,7 +12,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <AuthHeading title="Talk to someone who's been there">
-        Book a private chat or call with a mentor. You only pay for the sessions you book.
+        Book a private chat or call with our mentor. You only pay for the sessions you book.
       </AuthHeading>
 
       <RegisterForm callbackUrl={callbackUrl} googleEnabled={googleSignInEnabled} />

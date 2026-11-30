@@ -159,7 +159,7 @@ export function CheckoutPanel(props: Props) {
         </span>
         <p className="mt-2 font-heading text-[22px] font-semibold tracking-[-0.01em]">Payment successful</p>
         <p className="font-heading text-[28px] font-semibold tabular">{formatMoney(paid)}</p>
-        <p className="max-w-xs text-[14px] text-ink-2">Your request has been sent to the mentor. We&apos;ll confirm your time shortly.</p>
+        <p className="max-w-xs text-[14px] text-ink-2">Your request has been sent to your mentor. We&apos;ll confirm your time shortly.</p>
         <p className="mt-2 flex items-center gap-2 text-[13px] text-ink-3">
           <Loader2 className="size-4 animate-spin" /> {booked ? "Taking you to your session…" : "Finishing your booking…"}
         </p>

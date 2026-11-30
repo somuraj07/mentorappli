@@ -22,7 +22,7 @@ export default async function AdminPaymentsPage({
 }: {
   searchParams: Promise<{ status?: string; refund?: string; page?: string; focus?: string }>;
 }) {
-  const actor = await requirePortal("SUPER_ADMIN");
+  const actor = await requirePortal("ADMIN");
   const sp = await searchParams;
   const status = STATUSES.includes(sp.status as PaymentStatus) ? (sp.status as PaymentStatus) : undefined;
   const refund = sp.refund === "REQUIRED" ? ("REQUIRED" as const) : undefined;
@@ -88,7 +88,7 @@ export default async function AdminPaymentsPage({
                     {p.refundStatus === "REFUNDED" ? <Badge>Refunded</Badge> : null}
                   </p>
                   <p className="truncate text-[12.5px] text-ink-3">
-                    {p.client.name} ({p.client.email}) → {p.consultant.name} · {formatRelative(p.createdAt)}
+                    {p.client.name} ({p.client.email}) · {formatRelative(p.createdAt)}
                   </p>
                   <p className="text-[12px] text-ink-3">
                     Order <span className="font-mono">{p.id}</span>

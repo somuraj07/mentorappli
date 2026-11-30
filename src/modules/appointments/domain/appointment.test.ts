@@ -17,7 +17,7 @@ function requested(start = addMinutes(now, 24 * 60), mode: "CHAT" | "CALL" = "CA
     details: null,
     durationMinutes: 60,
     priceMinor: 400_000,
-    requestedStart: start,
+    preferredStarts: [start],
     now,
   });
 }
@@ -80,6 +80,41 @@ describe("Appointment", () => {
 
     a.cancel({ by: "ADMIN", reason: "Consultant unwell", now: late });
     assert.equal(a.status, "CANCELLED");
+  });
+
+  it("keeps up to three offered times, earliest first, and rejects more", () => {
+    const a = addMinutes(now, 48 * 60);
+    const b = addMinutes(now, 24 * 60);
+    const appt = Appointment.request({
+      userId: "u1", consultantId: "c1", mode: "CHAT", topic: "t", details: null, durationMinutes: 30, priceMinor: 0,
+      preferredStarts: [a, b, b], now,
+    });
+    assert.deepEqual(appt.snapshot().preferredStarts, [b, a], "deduplicated and sorted");
+    assert.equal(appt.snapshot().requestedStart.getTime(), b.getTime());
+
+    const four = [1, 2, 3, 4].map((d) => addMinutes(now, d * 24 * 60));
+    assert.throws(
+      () => Appointment.request({ userId: "u1", consultantId: "c1", mode: "CHAT", topic: "t", details: null, durationMinutes: 30, priceMinor: 0, preferredStarts: four, now }),
+      ValidationError,
+    );
+    assert.throws(
+      () => Appointment.request({ userId: "u1", consultantId: "c1", mode: "CHAT", topic: "t", details: null, durationMinutes: 30, priceMinor: 0, preferredStarts: [], now }),
+      ValidationError,
+    );
+  });
+
+  it("lets an emergency be requested now and started on accepting", () => {
+    const e = Appointment.request({
+      userId: "u1", consultantId: "c1", mode: "CHAT", kind: "EMERGENCY", topic: "t", details: null, durationMinutes: 30, priceMinor: 0,
+      preferredStarts: [], now,
+    });
+    assert.equal(e.kind, "EMERGENCY");
+    assert.equal(e.snapshot().requestedStart.getTime(), now.getTime());
+
+    const later = addMinutes(now, 3);
+    e.confirm({ start: addMinutes(later, -1), durationMinutes: 30, meeting: null, note: null, now: later });
+    assert.equal(e.status, "CONFIRMED");
+    assert.ok(e.scheduledInterval!.start > later, "a just-passed start becomes right now");
   });
 
   it("only completes once the session has started", () => {

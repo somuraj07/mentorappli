@@ -1,5 +1,5 @@
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from "@/core/errors/app-error";
-import { canOperateConsultant, type ScopedActor } from "@/modules/identity/domain/scope";
+import { isAdmin, type Role } from "@/modules/identity/domain/role";
 import { canPost, ChatPolicy, roomState, type RoomState } from "../domain/chat-policy";
 import type { ChatMessageView, ChatNotifier, ChatRepository, ChatRoom } from "./ports";
 
@@ -7,27 +7,16 @@ interface Clock {
   now(): Date;
 }
 
-/**
- * Clients see only their own rooms; staff see every room; a mentor sees the
- * rooms of their own profile. Others get NotFound.
- */
-export function canAccessRoom(room: Pick<ChatRoom, "userId" | "consultant">, actor: ScopedActor) {
-  return room.userId === actor.id || canOperateConsultant(actor, room.consultant.id);
+type ChatActor = { id: string; role: Role };
+
+/** Clients see only their own rooms; the admin sees every room. Others get NotFound. */
+export function canAccessRoom(room: Pick<ChatRoom, "userId">, actor: ChatActor) {
+  return room.userId === actor.id || isAdmin(actor.role);
 }
 
 /** Which side of the conversation the actor is on in this room. */
 export function sideIn(room: Pick<ChatRoom, "userId">, actor: { id: string }): "client" | "staff" {
   return room.userId === actor.id ? "client" : "staff";
-}
-
-/**
- * Clients talk to their mentor. Whoever answers on the business side (the
- * mentor, an admin, or a super admin stepping in) appears under the mentor's
- * name, so the conversation reads as one relationship.
- */
-export function presentForViewer<M extends ChatMessageView>(message: M, room: Pick<ChatRoom, "userId" | "consultant">, viewerSide: "client" | "staff"): M {
-  if (viewerSide !== "client" || !message.sender || message.sender.id === room.userId) return message;
-  return { ...message, sender: { id: message.sender.id, name: room.consultant.name, role: "MENTOR" } };
 }
 
 const CLOSED_MESSAGE: Record<RoomState, string> = {
@@ -45,7 +34,7 @@ export class SendChatMessage {
     private readonly clock: Clock,
   ) {}
 
-  async execute(input: { appointmentId: string; body: string; actor: ScopedActor }): Promise<ChatMessageView> {
+  async execute(input: { appointmentId: string; body: string; actor: ChatActor }): Promise<ChatMessageView> {
     const body = input.body.trim();
     if (!body) throw new ValidationError("Type a message first.", { body: ["Empty message"] });
     if (body.length > ChatPolicy.maxMessageLength) {
@@ -63,7 +52,7 @@ export class SendChatMessage {
 
     const message = await this.chats.add({ appointmentId: room.id, senderId: input.actor.id, body });
     this.notifier.publish(room.id);
-    return presentForViewer(message, room, sideIn(room, input.actor));
+    return message;
   }
 }
 

@@ -22,15 +22,12 @@ export async function AppointmentListView({
   params,
   timeZone,
   lockedStatus,
-  consultantId,
   portal = "/admin",
 }: {
   basePath: string;
   params: ListParams;
   timeZone: string;
   lockedStatus?: AppointmentStatus;
-  /** Restricts the list to one mentor (the mentor portal). */
-  consultantId?: string;
   /** Portal the row links open in. */
   portal?: string;
 }) {
@@ -44,8 +41,8 @@ export async function AppointmentListView({
 
   const { queries } = container().appointments;
   const [{ items, total }, counts] = await Promise.all([
-    queries.listForAdmin({ status, search: q, page, pageSize: PAGE_SIZE, consultantId }),
-    queries.countByStatus(consultantId),
+    queries.listForAdmin({ status, search: q, page, pageSize: PAGE_SIZE }),
+    queries.countByStatus(),
   ]);
 
   const href = (next: Partial<{ status: string; page: number; q: string }>) => {

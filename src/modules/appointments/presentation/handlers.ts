@@ -7,8 +7,8 @@ import { NotFoundError } from "@/core/errors/app-error";
 import { wallClockToInstant } from "@/core/time/zoned";
 import { checkbox, dateKey, id, intFromForm, isoInstant, optionalText, requiredText } from "@/core/validation/fields";
 import { formatDateTime, formatMoney } from "@/lib/format";
+import { isMentorshipCategory, MENTORSHIP_CATEGORIES } from "@/modules/consultants/domain/consultant";
 import { Role } from "@/modules/identity/domain/role";
-import { canOperateConsultant } from "@/modules/identity/domain/scope";
 import type { Actor } from "@/modules/identity/presentation/guards";
 import { container } from "@/server/container";
 import { MeetingProvider } from "../domain/meeting-link";
@@ -27,7 +27,7 @@ const timeOfDay = z
     return h * 60 + m;
   });
 
-/** Records a staff action against an appointment in the audit log. */
+/** Records an admin action against an appointment in the audit log. */
 async function auditAppointment(actor: Actor, appointmentId: string, action: string, verb: string) {
   const a = await container().appointments.queries.getForAdmin(appointmentId);
   await container().audit.record({
@@ -36,26 +36,21 @@ async function auditAppointment(actor: Actor, appointmentId: string, action: str
     entityType: "appointment",
     entityId: appointmentId,
     summary: a
-      ? `${verb} ${a.mode === "CHAT" ? "chat" : "call"} “${a.topic}” — ${a.client.name} with ${a.consultant.name}${
+      ? `${verb} ${a.mode === "CHAT" ? "chat" : "call"} “${a.topic}” — ${a.client.name}${
           a.scheduledStart ? `, ${formatDateTime(a.scheduledStart, actor.timezone)}` : ""
         } (${formatMoney(a.priceMinor)})`
       : `${verb} appointment ${appointmentId}`,
   });
 }
 
-/**
- * Loads an appointment the actor may run: staff any, a mentor only their own.
- * Anything else is NotFound so ids can't be probed.
- */
-async function operatedAppointment(actor: Actor, appointmentId: string) {
+async function loadAppointment(appointmentId: string) {
   const a = await container().appointments.queries.getForAdmin(appointmentId);
-  if (!a || !canOperateConsultant(actor, a.consultant.id)) throw new NotFoundError("Appointment");
+  if (!a) throw new NotFoundError("Appointment");
   return a;
 }
 
 function revalidateAppointment(appointmentId: string) {
   revalidatePath("/admin", "layout");
-  revalidatePath("/mentor", "layout");
   revalidatePath(`/appointments/${appointmentId}`);
   revalidatePath("/appointments");
   revalidatePath("/dashboard");
@@ -63,22 +58,44 @@ function revalidateAppointment(appointmentId: string) {
 
 // ── Client actions ─────────────────────────────────────────────────────────
 
+/** The offered times arrive as one JSON field (a list of ISO instants). */
+const startsField = z
+  .string()
+  .default("[]")
+  .transform((raw, ctx) => {
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      ctx.addIssue({ code: "custom", message: "Pick your times again" });
+      return z.NEVER;
+    }
+  })
+  .pipe(z.array(isoInstant).max(BookingPolicy.maxPreferredSlots, `Pick up to ${BookingPolicy.maxPreferredSlots} times`));
+
 export const requestAppointment = defineAction(
   {
     access: Role.USER,
-    input: z.object({
-      consultantId: id,
-      mode: z.enum(["CHAT", "CALL"], { error: "Choose chat or call" }),
-      start: isoInstant,
-      durationMinutes: duration,
-      topic: requiredText("Topic", 120),
-      details: optionalText(2000).transform((v) => v ?? null),
-    }),
+    input: z
+      .object({
+        kind: z.enum(["STANDARD", "EMERGENCY"]).default("STANDARD"),
+        mode: z.enum(["CHAT", "CALL"], { error: "Choose chat or call" }),
+        starts: startsField,
+        durationMinutes: duration,
+      topic: z.string().refine(isMentorshipCategory, `Pick one of: ${MENTORSHIP_CATEGORIES.slice(0, 3).join(", ")}…`),
+        details: optionalText(2000).transform((v) => v ?? null),
+      })
+      .refine((v) => v.kind === "EMERGENCY" || v.starts.length > 0, { path: ["starts"], message: "Pick at least one date and time" }),
   },
   async (input, { actor }) => {
-    // Paid sessions go to UPI checkout; the request reaches the mentor only
+    // Paid sessions go to UPI checkout; the request reaches the admin only
     // after the backend confirms the payment. Free sessions are created now.
-    const result = await container().payments.startCheckout.execute({ ...input, userId: actor.id, customer: actor.id });
+    const { id: consultantId } = await container().practice.repo.get();
+    const result = await container().payments.startCheckout.execute({
+      ...input,
+      consultantId,
+      userId: actor.id,
+      customer: actor.id,
+    });
     revalidatePath("/appointments");
     revalidatePath("/dashboard");
     if (result.kind === "free") redirect(`/appointments/${result.appointmentId}?requested=1`);
@@ -89,9 +106,10 @@ export const requestAppointment = defineAction(
 export const getBookableSlots = defineAction(
   {
     access: Role.USER,
-    input: z.object({ consultantId: id, date: dateKey, durationMinutes: duration }),
+    input: z.object({ date: dateKey, durationMinutes: duration }),
   },
-  async ({ consultantId, date, durationMinutes }) => {
+  async ({ date, durationMinutes }) => {
+    const { id: consultantId } = await container().practice.repo.get();
     const slots = await container().appointments.bookableSlots.execute({ consultantId, dateKey: date, durationMinutes });
     return slots.map((s) => ({ start: s.start.toISOString(), available: s.available }));
   },
@@ -118,8 +136,8 @@ const scheduleInput = z.object({
   durationMinutes: duration,
 });
 
-export const checkSlotAvailability = defineAction({ access: "OPERATOR", input: scheduleInput }, async (input, { actor }) => {
-  const appointment = await operatedAppointment(actor, input.appointmentId);
+export const checkSlotAvailability = defineAction({ access: Role.ADMIN, input: scheduleInput }, async (input, { actor }) => {
+  const appointment = await loadAppointment(input.appointmentId);
 
   const report = await container().appointments.checkAvailability.execute({
     consultantId: appointment.consultant.id,
@@ -136,7 +154,7 @@ export const checkSlotAvailability = defineAction({ access: "OPERATOR", input: s
 
 export const scheduleAppointment = defineAction(
   {
-    access: "OPERATOR",
+    access: Role.ADMIN,
     input: scheduleInput.extend({
       version: intFromForm("Version"),
       // Required for calls only; the use case enforces that by session mode.
@@ -144,19 +162,23 @@ export const scheduleAppointment = defineAction(
       meetingUrl: optionalText(500),
       note: optionalText(1000).transform((v) => v ?? null),
       allowOutsideHours: checkbox,
+      /** Emergency: start the session right away instead of at date/time. */
+      startNow: checkbox,
     }),
   },
   async (input, { actor }) => {
-    await operatedAppointment(actor, input.appointmentId);
+    const appointment = await loadAppointment(input.appointmentId);
+    const startNow = input.startNow && appointment.kind === "EMERGENCY";
     const result = await container().appointments.schedule.execute({
       appointmentId: input.appointmentId,
       expectedVersion: input.version,
-      start: wallClockToInstant(input.date, input.time, actor.timezone),
+      start: startNow ? new Date() : wallClockToInstant(input.date, input.time, actor.timezone),
       durationMinutes: input.durationMinutes,
       meetingProvider: input.meetingProvider,
       meetingUrl: input.meetingUrl,
       note: input.note,
-      allowOutsideHours: input.allowOutsideHours,
+      // An emergency accepted now may fall outside the weekly hours: that is the point of it.
+      allowOutsideHours: input.allowOutsideHours || startNow,
     });
     await auditAppointment(
       actor,
@@ -174,11 +196,11 @@ export const scheduleAppointment = defineAction(
 
 export const declineAppointment = defineAction(
   {
-    access: "OPERATOR",
+    access: Role.ADMIN,
     input: z.object({ appointmentId: id, version: intFromForm("Version"), reason: requiredText("Reason", 500) }),
   },
   async ({ appointmentId, version, reason }, { actor }) => {
-    await operatedAppointment(actor, appointmentId);
+    await loadAppointment(appointmentId);
     await container().appointments.decline.execute({ appointmentId, expectedVersion: version, reason });
     await auditAppointment(actor, appointmentId, "appointment.declined", "Declined");
     revalidateAppointment(appointmentId);
@@ -188,11 +210,11 @@ export const declineAppointment = defineAction(
 
 export const cancelAppointmentAsAdmin = defineAction(
   {
-    access: "OPERATOR",
+    access: Role.ADMIN,
     input: z.object({ appointmentId: id, version: intFromForm("Version"), reason: requiredText("Reason", 500) }),
   },
   async ({ appointmentId, version, reason }, { actor }) => {
-    await operatedAppointment(actor, appointmentId);
+    await loadAppointment(appointmentId);
     await container().appointments.cancel.execute({ appointmentId, expectedVersion: version, reason, actor });
     await auditAppointment(actor, appointmentId, "appointment.cancelled", "Cancelled");
     revalidateAppointment(appointmentId);
@@ -202,11 +224,11 @@ export const cancelAppointmentAsAdmin = defineAction(
 
 export const completeAppointment = defineAction(
   {
-    access: "OPERATOR",
+    access: Role.ADMIN,
     input: z.object({ appointmentId: id, version: intFromForm("Version") }),
   },
   async ({ appointmentId, version }, { actor }) => {
-    await operatedAppointment(actor, appointmentId);
+    await loadAppointment(appointmentId);
     await container().appointments.complete.execute({ appointmentId, expectedVersion: version });
     await auditAppointment(actor, appointmentId, "appointment.completed", "Completed");
     revalidateAppointment(appointmentId);

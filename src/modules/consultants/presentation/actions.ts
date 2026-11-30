@@ -7,18 +7,10 @@ import * as handlers from "./handlers";
 
 type Input = FormData | Record<string, unknown>;
 
-export async function saveConsultant(input: Input): Promise<Awaited<ReturnType<typeof handlers.saveConsultant>>> {
-  return handlers.saveConsultant(input);
+export async function savePractice(input: Input): Promise<Awaited<ReturnType<typeof handlers.savePractice>>> {
+  return handlers.savePractice(input);
 }
 
 export async function saveAvailability(input: Input): Promise<Awaited<ReturnType<typeof handlers.saveAvailability>>> {
   return handlers.saveAvailability(input);
-}
-
-export async function setMyListing(input: Input): Promise<Awaited<ReturnType<typeof handlers.setMyListing>>> {
-  return handlers.setMyListing(input);
-}
-
-export async function saveMyProfile(input: Input): Promise<Awaited<ReturnType<typeof handlers.saveMyProfile>>> {
-  return handlers.saveMyProfile(input);
 }

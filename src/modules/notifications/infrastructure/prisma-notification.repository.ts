@@ -36,26 +36,7 @@ export class PrismaDirectory implements Directory {
     return this.db.user.findUnique({ where: { id }, select: { id: true, name: true, email: true, timezone: true } });
   }
 
-  async consultantName(id: string) {
-    return (await this.db.consultant.findUnique({ where: { id }, select: { name: true } }))?.name ?? null;
-  }
-
-  async mentorRecipient(consultantId: string) {
-    const row = await this.db.consultant.findUnique({
-      where: { id: consultantId },
-      select: { user: { select: { id: true, email: true, isActive: true } } },
-    });
-    return row?.user?.isActive ? { id: row.user.id, email: row.user.email } : null;
-  }
-
-  superAdminRecipients() {
-    return this.db.user.findMany({ where: { role: "SUPER_ADMIN", isActive: true }, select: { id: true, email: true } });
-  }
-
   adminRecipients() {
-    return this.db.user.findMany({
-      where: { role: { in: ["ADMIN", "SUPER_ADMIN"] }, isActive: true },
-      select: { id: true, email: true },
-    });
+    return this.db.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true, email: true } });
   }
 }

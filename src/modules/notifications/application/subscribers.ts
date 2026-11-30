@@ -23,47 +23,46 @@ interface Deps {
 export function registerNotificationSubscribers(bus: EventBus, { notifications, mailer, directory }: Deps) {
   const clientLink = (id: string) => `/appointments/${id}`;
   const adminLink = (id: string) => `/admin/appointments/${id}`;
-  const mentorLink = (id: string) => `/mentor/appointments/${id}`;
 
   bus.subscribe<AppointmentRequested>("appointment.requested", async function notifyAdminsOfRequest(e) {
-    const [client, consultant, admins, mentor] = await Promise.all([
-      directory.user(e.payload.userId),
-      directory.consultantName(e.payload.consultantId),
-      directory.adminRecipients(),
-      directory.mentorRecipient(e.payload.consultantId),
-    ]);
-    const title = e.payload.mode === "CHAT" ? "New chat request" : "New call request";
-    const body = `${client?.name ?? "A client"} asked for a ${e.payload.durationMinutes} min ${e.payload.mode === "CHAT" ? "chat" : "call"} with ${consultant} — “${e.payload.topic}”.`;
+    const [client, admins] = await Promise.all([directory.user(e.payload.userId), directory.adminRecipients()]);
+    const what = e.payload.mode === "CHAT" ? "chat" : "call";
+    const who = client?.name ?? "A client";
+    const offered = e.payload.preferredStarts?.length ?? 1;
+    const emergency = e.payload.kind === "EMERGENCY";
+    const title = emergency ? `URGENT: emergency ${what} request` : e.payload.mode === "CHAT" ? "New chat request" : "New call request";
+    const body = emergency
+      ? `${who} needs to talk now: ${e.payload.durationMinutes} min ${what} — “${e.payload.topic}”. Accept to start it, or decline for a refund.`
+      : `${who} asked for a ${e.payload.durationMinutes} min ${what} — “${e.payload.topic}”.${offered > 1 ? ` They offered ${offered} times; pick one to confirm.` : ""}`;
 
-    await notifications.createMany([
-      ...admins.map((a) => ({ userId: a.id, title, body, href: adminLink(e.aggregateId) })),
-      ...(mentor ? [{ userId: mentor.id, title, body, href: mentorLink(e.aggregateId) }] : []),
-    ]);
-    await Promise.all([...admins, ...(mentor ? [mentor] : [])].map((a) => mailer.send({ to: a.email, subject: title, text: body })));
+    await notifications.createMany(admins.map((a) => ({ userId: a.id, title, body, href: adminLink(e.aggregateId) })));
+    await Promise.all(admins.map((a) => mailer.send({ to: a.email, subject: title, text: body })));
   });
 
   bus.subscribe<AppointmentConfirmed>("appointment.confirmed", async function notifyClientOfConfirmation(e) {
-    const [client, consultant] = await Promise.all([
-      directory.user(e.payload.userId),
-      directory.consultantName(e.payload.consultantId),
-    ]);
+    const client = await directory.user(e.payload.userId);
     if (!client) return;
 
     const when = formatDateTime(new Date(e.payload.scheduledStart), client.timezone);
     const isChat = e.payload.mode === "CHAT";
+    const startsSoon = new Date(e.payload.scheduledStart).getTime() - Date.now() < 10 * 60_000;
     await notifications.createMany([
       {
         userId: client.id,
         title: isChat ? "Your chat is confirmed" : "Your call is confirmed",
-        body: isChat
-          ? `Chat with ${consultant} on ${when}. The chat room opens 15 minutes before.`
-          : `${consultant} will see you on ${when}. Your meeting link is ready.`,
+        body: startsSoon
+          ? isChat
+            ? "Your mentor accepted. Your chat is starting now: open the chat room."
+            : "Your mentor accepted. Your call is starting now: open your meeting link."
+          : isChat
+          ? `Your chat is on ${when}. The chat room opens 15 minutes before.`
+          : `Your call is on ${when}. Your meeting link is ready.`,
         href: isChat ? `${clientLink(e.aggregateId)}/chat` : clientLink(e.aggregateId),
       },
     ]);
     await mailer.send({
       to: client.email,
-      subject: `Confirmed: your ${isChat ? "chat" : "call"} with ${consultant}`,
+      subject: `Confirmed: your ${isChat ? "chat" : "call"} on ${when}`,
       text: isChat
         ? `Hi ${client.name},\n\nYour chat is confirmed for ${when}.\nOpen the chat room from your sessions page.\n`
         : `Hi ${client.name},\n\nYour call is confirmed for ${when}.\nJoin here: ${e.payload.meetingUrl}\n`,
@@ -91,17 +90,14 @@ export function registerNotificationSubscribers(bus: EventBus, { notifications, 
   });
 
   bus.subscribe<AppointmentDeclined>("appointment.declined", async function notifyClientOfDecline(e) {
-    const [client, consultant] = await Promise.all([
-      directory.user(e.payload.userId),
-      directory.consultantName(e.payload.consultantId),
-    ]);
+    const client = await directory.user(e.payload.userId);
     if (!client) return;
 
     await notifications.createMany([
       {
         userId: client.id,
         title: "Request not accepted",
-        body: `${consultant} couldn't take this one: ${e.payload.reason}`,
+        body: `We couldn't take this one: ${e.payload.reason}`,
         href: clientLink(e.aggregateId),
       },
     ]);
@@ -115,33 +111,25 @@ export function registerNotificationSubscribers(bus: EventBus, { notifications, 
         {
           userId: client.id,
           title: "Session cancelled",
-          body: e.payload.reason ? `Reason: ${e.payload.reason}` : "Your session was cancelled by our team.",
+          body: e.payload.reason ? `Reason: ${e.payload.reason}` : "Your session was cancelled.",
           href: clientLink(e.aggregateId),
         },
       ]);
       return;
     }
 
-    const [client, admins, mentor] = await Promise.all([
-      directory.user(e.payload.userId),
-      directory.adminRecipients(),
-      directory.mentorRecipient(e.payload.consultantId),
-    ]);
+    const [client, admins] = await Promise.all([directory.user(e.payload.userId), directory.adminRecipients()]);
     const title = e.payload.wasConfirmed ? "Confirmed session cancelled" : "Request withdrawn";
     const body = `${client?.name ?? "A client"} cancelled${e.payload.reason ? `: ${e.payload.reason}` : "."}`;
-    await notifications.createMany([
-      ...admins.map((a) => ({ userId: a.id, title, body, href: adminLink(e.aggregateId) })),
-      ...(mentor ? [{ userId: mentor.id, title, body, href: mentorLink(e.aggregateId) }] : []),
-    ]);
+    await notifications.createMany(admins.map((a) => ({ userId: a.id, title, body, href: adminLink(e.aggregateId) })));
   });
 
   bus.subscribe<AppointmentCompleted>("appointment.completed", async function thankClient(e) {
-    const consultant = await directory.consultantName(e.payload.consultantId);
     await notifications.createMany([
       {
         userId: e.payload.userId,
         title: "Session complete",
-        body: `Thanks for meeting with ${consultant}. You can book a follow-up any time.`,
+        body: "Thanks for your session. You can book a follow-up any time.",
         href: clientLink(e.aggregateId),
       },
     ]);

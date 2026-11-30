@@ -1,24 +1,21 @@
 import Link from "next/link";
 import { Brand } from "@/components/layout/brand";
-import { Avatar } from "@/components/ui/primitives";
 import { formatMoney } from "@/lib/format";
 import { logger } from "@/core/logger";
+import { MENTORSHIP_CATEGORIES } from "@/modules/consultants/domain/consultant";
 import { container } from "@/server/container";
 
 export const dynamic = "force-dynamic";
 
-/** Live numbers from the mentor listing. The panel falls back to "how it works" if there are none. */
+/** Live prices for the panel. Falls back to "how it works" when bookings are closed. */
 async function listing() {
   try {
-    const mentors = await container().consultants.queries.listActive();
-    if (mentors.length === 0) return null;
-    const topicCount = new Map<string, number>();
-    for (const m of mentors) for (const t of m.expertise) topicCount.set(t, (topicCount.get(t) ?? 0) + 1);
+    const practice = await container().practice.repo.get();
+    if (!practice.isActive) return null;
     return {
-      count: mentors.length,
-      faces: mentors.slice(0, 4).map((m) => ({ name: m.name, src: m.avatarUrl })),
-      lowestChat: Math.min(...mentors.map((m) => m.chatRate)),
-      topics: [...topicCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([t]) => t),
+      chatRate: practice.chatRate,
+      callRate: practice.callRate,
+      topics: MENTORSHIP_CATEGORIES.slice(0, 4),
     };
   } catch (error) {
     // The sign-in form must render even if this decorative query fails.
@@ -27,25 +24,16 @@ async function listing() {
   }
 }
 
-const STEPS = ["Choose a mentor for what you're facing", "Request a chat or call at a time that suits you", "We confirm it and send the link"];
+const STEPS = ["Pick what's on your mind", "Request a chat or call at a time that suits you", "We confirm it and send the link"];
 
 function MentorLine({ data, className }: { data: NonNullable<Awaited<ReturnType<typeof listing>>>; className?: string }) {
   return (
-    <div className={`flex items-center gap-3 ${className ?? ""}`}>
-      <div className="flex -space-x-2">
-        {data.faces.map((f, i) => (
-          <Avatar key={`${f.name}-${i}`} name={f.name} src={f.src} size={36} className="bg-white ring-2 ring-[#2f7d4f]" />
-        ))}
-      </div>
-      <p className="text-[13px] leading-5 text-white/85">
-        <span className="font-semibold text-white">
-          {data.count} {data.count === 1 ? "mentor" : "mentors"}
-        </span>{" "}
-        taking sessions
-        <br />
-        Chat from <span className="font-semibold text-white tabular">{formatMoney(data.lowestChat)}/min</span>
-      </p>
-    </div>
+    <p className={`text-[13px] leading-5 text-white/85 ${className ?? ""}`}>
+      <span className="font-semibold text-white">Taking sessions now</span>
+      <br />
+      Chat <span className="font-semibold text-white tabular">{formatMoney(data.chatRate)}/min</span> · Call{" "}
+      <span className="font-semibold text-white tabular">{formatMoney(data.callRate)}/min</span>
+    </p>
   );
 }
 

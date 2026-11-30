@@ -1,5 +1,5 @@
 import { AggregateRoot, createEvent } from "@/core/events/domain-event";
-import type { SessionMode } from "@/modules/consultants/domain/consultant";
+import type { BookingKind, SessionMode } from "@/modules/consultants/domain/consultant";
 import { InvalidStateError, ValidationError } from "@/core/errors/app-error";
 import { addMinutes, type Interval } from "@/core/time/zoned";
 import type { AppointmentEvent } from "./appointment.events";
@@ -21,12 +21,15 @@ export interface AppointmentProps {
   userId: string;
   consultantId: string;
   mode: SessionMode;
+  kind: BookingKind;
   topic: string;
   details: string | null;
   durationMinutes: number;
   priceMinor: number;
   status: AppointmentStatus;
   requestedStart: Date;
+  /** Times the client offered (standard only), earliest first. */
+  preferredStarts: Date[];
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
   meeting: MeetingLink | null;
@@ -62,15 +65,22 @@ export class Appointment extends AggregateRoot<AppointmentEvent> {
 
   // ── Factories ────────────────────────────────────────────────────────────
 
+  /**
+   * STANDARD: the client offers 1–3 distinct times, each inside the lead time
+   * and horizon; the earliest becomes requestedStart. EMERGENCY: no times, the
+   * request is "now" (requestedStart = now) and the admin starts it on accepting.
+   */
   static request(input: {
     userId: string;
     consultantId: string;
     mode: SessionMode;
+    kind?: BookingKind;
     topic: string;
     details: string | null;
     durationMinutes: number;
     priceMinor: number;
-    requestedStart: Date;
+    /** Standard: the offered times. Ignored for emergencies. */
+    preferredStarts: Date[];
     now: Date;
     paymentId?: string | null;
   }): Appointment {
@@ -78,18 +88,9 @@ export class Appointment extends AggregateRoot<AppointmentEvent> {
       throw new ValidationError("Choose a supported session length.", { durationMinutes: ["Unsupported length"] });
     }
 
-    const earliest = addMinutes(input.now, BookingPolicy.minLeadMinutes);
-    const latest = addMinutes(input.now, BookingPolicy.horizonDays * 24 * 60);
-    if (input.requestedStart < earliest) {
-      throw new ValidationError(`Sessions must be booked at least ${BookingPolicy.minLeadMinutes / 60} hours ahead.`, {
-        start: ["Too soon — pick a later time"],
-      });
-    }
-    if (input.requestedStart > latest) {
-      throw new ValidationError(`Sessions can be booked up to ${BookingPolicy.horizonDays} days ahead.`, {
-        start: ["Too far ahead"],
-      });
-    }
+    const kind: BookingKind = input.kind ?? "STANDARD";
+    const preferredStarts = kind === "EMERGENCY" ? [] : Appointment.validatedPreferredStarts(input.preferredStarts, input.now);
+    const requestedStart = kind === "EMERGENCY" ? input.now : preferredStarts[0];
 
     const appointment = new Appointment(
       {
@@ -97,12 +98,14 @@ export class Appointment extends AggregateRoot<AppointmentEvent> {
         userId: input.userId,
         consultantId: input.consultantId,
         mode: input.mode,
+        kind,
         topic: input.topic,
         details: input.details,
         durationMinutes: input.durationMinutes,
         priceMinor: input.priceMinor,
         status: AppointmentStatus.PENDING,
-        requestedStart: input.requestedStart,
+        requestedStart,
+        preferredStarts,
         scheduledStart: null,
         scheduledEnd: null,
         meeting: null,
@@ -119,12 +122,40 @@ export class Appointment extends AggregateRoot<AppointmentEvent> {
         userId: input.userId,
         consultantId: input.consultantId,
         mode: input.mode,
+        kind,
         topic: input.topic,
-        requestedStart: input.requestedStart.toISOString(),
+        requestedStart: requestedStart.toISOString(),
+        preferredStarts: preferredStarts.map((d) => d.toISOString()),
         durationMinutes: input.durationMinutes,
       }),
     );
     return appointment;
+  }
+
+  /** 1–3 distinct times, each inside the lead time and horizon, earliest first. */
+  private static validatedPreferredStarts(starts: Date[], now: Date): Date[] {
+    const unique = [...new Map(starts.map((d) => [d.getTime(), d])).values()].sort((a, b) => a.getTime() - b.getTime());
+    if (unique.length === 0) {
+      throw new ValidationError("Pick at least one date and time.", { starts: ["Pick at least one time"] });
+    }
+    if (unique.length > BookingPolicy.maxPreferredSlots) {
+      throw new ValidationError(`Pick up to ${BookingPolicy.maxPreferredSlots} times.`, {
+        starts: [`Up to ${BookingPolicy.maxPreferredSlots} times`],
+      });
+    }
+    const earliest = addMinutes(now, BookingPolicy.minLeadMinutes);
+    const latest = addMinutes(now, BookingPolicy.horizonDays * 24 * 60);
+    if (unique.some((d) => d < earliest)) {
+      throw new ValidationError(`Sessions must be booked at least ${BookingPolicy.minLeadMinutes / 60} hours ahead.`, {
+        starts: ["Too soon — pick a later time"],
+      });
+    }
+    if (unique.some((d) => d > latest)) {
+      throw new ValidationError(`Sessions can be booked up to ${BookingPolicy.horizonDays} days ahead.`, {
+        starts: ["Too far ahead"],
+      });
+    }
+    return unique;
   }
 
   static rehydrate(props: AppointmentProps): Appointment {
@@ -139,7 +170,11 @@ export class Appointment extends AggregateRoot<AppointmentEvent> {
    */
   confirm(input: { start: Date; durationMinutes: number; meeting: MeetingLink | null; note: string | null; now: Date }) {
     this.assertStatus([AppointmentStatus.PENDING], "Only pending requests can be confirmed.");
-    const slot = this.validatedSlot(input.start, input.durationMinutes, input.now);
+    // Emergencies start on accepting: a "now" picked in a minute-precise form may already be a few seconds old.
+    const graceStart = addMinutes(input.now, -BookingPolicy.emergencyStartGraceMinutes);
+    const start =
+      this.props.kind === "EMERGENCY" && input.start <= input.now && input.start >= graceStart ? addMinutes(input.now, 0.5) : input.start;
+    const slot = this.validatedSlot(start, input.durationMinutes, input.now);
     const meeting = this.validatedMeeting(input.meeting);
 
     Object.assign(this.props, {
@@ -248,6 +283,9 @@ export class Appointment extends AggregateRoot<AppointmentEvent> {
   }
   get mode() {
     return this.props.mode;
+  }
+  get kind() {
+    return this.props.kind;
   }
   get version() {
     return this.props.version;

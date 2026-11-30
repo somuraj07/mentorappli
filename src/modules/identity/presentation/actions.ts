@@ -27,14 +27,6 @@ export async function startGoogleSignIn(form: FormData) {
   await handlers.startGoogleSignIn(form);
 }
 
-export async function changeUserRole(input: Input): Promise<Awaited<ReturnType<typeof handlers.changeUserRole>>> {
-  return handlers.changeUserRole(input);
-}
-
-export async function createStaffAccount(input: Input): Promise<Awaited<ReturnType<typeof handlers.createStaffAccount>>> {
-  return handlers.createStaffAccount(input);
-}
-
 export async function setUserActive(input: Input): Promise<Awaited<ReturnType<typeof handlers.setUserActive>>> {
   return handlers.setUserActive(input);
 }
@@ -43,12 +35,16 @@ export async function resetUserPassword(input: Input): Promise<Awaited<ReturnTyp
   return handlers.resetUserPassword(input);
 }
 
-export async function issueMentorLogin(input: Input): Promise<Awaited<ReturnType<typeof handlers.issueMentorLogin>>> {
-  return handlers.issueMentorLogin(input);
-}
-
 export async function deleteMyAccount(input: Input): Promise<Awaited<ReturnType<typeof handlers.deleteMyAccount>>> {
   return handlers.deleteMyAccount(input);
+}
+
+export async function updateMyProfile(input: Input): Promise<Awaited<ReturnType<typeof handlers.updateMyProfile>>> {
+  return handlers.updateMyProfile(input);
+}
+
+export async function updateMyAvatar(input: Input): Promise<Awaited<ReturnType<typeof handlers.updateMyAvatar>>> {
+  return handlers.updateMyAvatar(input);
 }
 
 export async function logout() {

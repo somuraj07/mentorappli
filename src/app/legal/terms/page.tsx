@@ -15,7 +15,7 @@ export default function TermsPage() {
     >
       <h2>What {BUSINESS.brand} is</h2>
       <p>
-        {BUSINESS.brand} lets you book private, one-to-one chat or call sessions with independent mentors, and pay for them by UPI. Mentors share
+        {BUSINESS.brand} lets you book private, one-to-one chat or call sessions with our mentor, and pay for them by UPI. Your mentor shares
         their own experience and views.
       </p>
       <p>
@@ -32,13 +32,13 @@ export default function TermsPage() {
 
       <h2>Booking and paying</h2>
       <ul>
-        <li>Each mentor&apos;s per-minute chat and call price is shown before you book. The session price is that rate times the length you choose.</li>
+        <li>The per-minute chat and call price is shown before you book. The session price is that rate times the length you choose.</li>
         <li>
           You pay by UPI. To identify your payment, the amount to pay is the session price plus between ₹0.01 and ₹0.99, shown exactly before you
           pay. There are no other fees.
         </li>
-        <li>Your request goes to the mentor only after our system has confirmed the payment with our bank.</li>
-        <li>The mentor or our team then confirms a time, may propose a different one, or declines. A declined request is refunded in full.</li>
+        <li>Your request goes to your mentor only after our system has confirmed the payment with our bank.</li>
+        <li>Your mentor then confirms a time, may propose a different one, or declines. A declined request is refunded in full.</li>
       </ul>
 
       <h2>Cancelling</h2>
@@ -48,7 +48,7 @@ export default function TermsPage() {
       </ul>
 
       <h2>How to behave</h2>
-      <p>You and mentors must not:</p>
+      <p>You and your mentor must not:</p>
       <ul>
         <li>harass, threaten, abuse or discriminate against anyone;</li>
         <li>ask for or offer payment outside {BUSINESS.brand} for sessions booked here;</li>
@@ -57,11 +57,10 @@ export default function TermsPage() {
       </ul>
       <p>We may suspend or close accounts that break these rules, and refund any unused sessions where fair.</p>
 
-      <h2>Mentors</h2>
+      <h2>Your mentor</h2>
       <p>
-        Mentors are independent and responsible for what they say. We set up each profile with the mentor and publish prices and hours they agree
-        to, but we don&apos;t guarantee any particular outcome from a session. Mentor photos and profile text are published with the mentor&apos;s
-        permission.
+        Your mentor is responsible for what they say in a session. We publish the prices and hours shown when you book, but we don&apos;t
+        guarantee any particular outcome from a session.
       </p>
 
       <h2>Our liability</h2>

@@ -26,6 +26,7 @@ export class PrismaAppointmentRepository implements AppointmentRepository {
       priceMinor: s.priceMinor,
       status: s.status,
       requestedStart: s.requestedStart,
+      preferredStarts: s.preferredStarts,
       scheduledStart: s.scheduledStart,
       scheduledEnd: s.scheduledEnd,
       meetingProvider: s.meeting?.provider ?? null,
@@ -38,7 +39,7 @@ export class PrismaAppointmentRepository implements AppointmentRepository {
       await this.db.$transaction(async (tx) => {
         if (appointment.isNew) {
           await tx.appointment.create({
-            data: { ...data, id: s.id, userId: s.userId, consultantId: s.consultantId, mode: s.mode, paymentId: s.paymentId },
+            data: { ...data, id: s.id, userId: s.userId, consultantId: s.consultantId, mode: s.mode, kind: s.kind, paymentId: s.paymentId },
           });
         } else {
           const { count } = await tx.appointment.updateMany({
@@ -103,12 +104,14 @@ function toDomain(row: AppointmentRow): Appointment {
     userId: row.userId,
     consultantId: row.consultantId,
     mode: row.mode,
+    kind: row.kind,
     topic: row.topic,
     details: row.details,
     durationMinutes: row.durationMinutes,
     priceMinor: row.priceMinor,
     status: row.status,
     requestedStart: row.requestedStart,
+    preferredStarts: row.preferredStarts,
     scheduledStart: row.scheduledStart,
     scheduledEnd: row.scheduledEnd,
     meeting: row.meetingProvider && row.meetingUrl ? MeetingLink.rehydrate(row.meetingProvider, row.meetingUrl) : null,

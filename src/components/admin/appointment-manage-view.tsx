@@ -1,4 +1,4 @@
-import { ChevronLeft, Mail, Phone } from "lucide-react";
+import { ChevronLeft, Mail, Phone, Siren } from "lucide-react";
 import Link from "next/link";
 import { ConfirmedPanel } from "@/components/admin/confirmed-panel";
 import { ScheduleForm } from "@/components/admin/schedule-form";
@@ -11,14 +11,13 @@ import { formatDate, formatDateTime, formatMoney, formatRelative, formatTimeRang
 import type { AppointmentDetail, TimelineEntry } from "@/modules/appointments/application/ports";
 import { BookingPolicy } from "@/modules/appointments/domain/policy";
 import { declineAppointment } from "@/modules/appointments/presentation/actions";
+import { ageFrom } from "@/modules/identity/domain/profile";
 
 const hhmm = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 
 /**
- * Review / confirm / run one appointment. Shared by the admin portal (any
- * mentor) and the mentor portal (their own); `basePath` keeps links inside
- * the portal the viewer is in. Authorisation happens in the page and again
- * in every action.
+ * Review / confirm / run one appointment in the admin portal. Authorisation
+ * happens in the page and again in every action.
  */
 export function AppointmentManageView({
   a,
@@ -26,25 +25,26 @@ export function AppointmentManageView({
   timeZone,
   basePath,
   back,
-  consultantHref,
 }: {
   a: AppointmentDetail;
   timeline: TimelineEntry[];
   timeZone: string;
   basePath: string;
   back: { href: string; label: string };
-  consultantHref?: string;
 }) {
   const tz = timeZone;
   const requestedEnd = addMinutes(a.requestedStart, a.durationMinutes);
   const basis = a.scheduledStart ?? a.requestedStart;
   const differentZones = a.client.timezone !== tz;
 
+  const emergency = a.kind === "EMERGENCY";
+  const offered = a.preferredStarts.length ? a.preferredStarts : emergency ? [] : [a.requestedStart];
   const schedule = {
     appointmentId: a.id,
     version: a.version,
     sessionMode: a.mode,
-    consultantName: a.consultant.name,
+    kind: a.kind,
+    options: offered.map((d) => ({ date: dateKeyInZone(d, tz), time: hhmm(minuteOfDayInZone(d, tz)), iso: d.toISOString() })),
     adminTimeZone: tz,
     clientTimeZone: a.client.timezone,
     durations: BookingPolicy.durations,
@@ -68,11 +68,16 @@ export function AppointmentManageView({
       <header className="mb-8 flex flex-col gap-3">
         <div className="flex items-center gap-3">
           <StatusBadge status={a.status} />
+          {emergency ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-danger px-2.5 py-0.5 text-[12px] font-semibold text-white">
+              <Siren className="size-3.5" /> Emergency
+            </span>
+          ) : null}
           <span className="text-[12.5px] text-ink-3">Requested {formatRelative(a.createdAt)}</span>
         </div>
         <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.02em] sm:text-[26px]">{a.topic}</h1>
         <p className="text-sm text-ink-2">
-          {a.mode === "CHAT" ? "Chat" : "Call"} · {a.client.name} with {a.consultant.name} · {a.durationMinutes} min · {formatMoney(a.priceMinor)}
+          {a.mode === "CHAT" ? "Chat" : "Call"} · {a.client.name} · {a.durationMinutes} min · {formatMoney(a.priceMinor)}
         </p>
       </header>
 
@@ -81,9 +86,22 @@ export function AppointmentManageView({
           <Card>
             <CardHeader title="Request" />
             <dl className="divide-y divide-line px-5">
-              <Detail label="Asked for">
-                <span className="tabular">{formatDate(a.requestedStart, tz)} · {formatTimeRange(a.requestedStart, requestedEnd, tz)}</span>
-                {differentZones ? (
+              <Detail label={emergency ? "Asked for" : offered.length > 1 ? "Offered times" : "Asked for"}>
+                {emergency ? (
+                  <span className="font-medium text-danger">As soon as possible · requested {formatDateTime(a.requestedStart, tz)}</span>
+                ) : offered.length > 1 ? (
+                  <ol className="flex flex-col gap-1">
+                    {offered.map((d, i) => (
+                      <li key={d.toISOString()} className="tabular">
+                        <span className="mr-2 text-ink-3">{i + 1}.</span>
+                        {formatDate(d, tz)} · {formatTimeRange(d, addMinutes(d, a.durationMinutes), tz)}
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <span className="tabular">{formatDate(a.requestedStart, tz)} · {formatTimeRange(a.requestedStart, requestedEnd, tz)}</span>
+                )}
+                {!emergency && differentZones ? (
                   <span className="mt-0.5 block text-[12.5px] text-ink-3">
                     Client&apos;s time: {formatDateTime(a.requestedStart, a.client.timezone)} ({a.client.timezone.replace(/_/g, " ")})
                   </span>
@@ -94,19 +112,6 @@ export function AppointmentManageView({
                   <span className="tabular">{formatDate(a.scheduledStart, tz)} · {formatTimeRange(a.scheduledStart, a.scheduledEnd!, tz)}</span>
                 </Detail>
               ) : null}
-              <Detail label="Mentor">
-                {consultantHref ? (
-                  <Link href={consultantHref} className="inline-flex items-center gap-2 hover:underline">
-                    <Avatar name={a.consultant.name} src={a.consultant.avatarUrl} size={22} />
-                    {a.consultant.name}
-                  </Link>
-                ) : (
-                  <span className="inline-flex items-center gap-2">
-                    <Avatar name={a.consultant.name} src={a.consultant.avatarUrl} size={22} />
-                    {a.consultant.name}
-                  </span>
-                )}
-              </Detail>
               <Detail label="Client notes">
                 {a.details ? <p className="whitespace-pre-line leading-relaxed">{a.details}</p> : <span className="text-ink-3">None</span>}
               </Detail>
@@ -135,6 +140,7 @@ export function AppointmentManageView({
                     <Phone className="size-3.5" /> {a.client.phone}
                   </a>
                 ) : null}
+                <ClientProfileFacts client={a.client} />
               </div>
             </Card>
 
@@ -152,8 +158,16 @@ export function AppointmentManageView({
             {a.status === "PENDING" ? (
               <>
                 <CardHeader
-                  title={a.mode === "CHAT" ? "Confirm this chat" : "Confirm this call"}
-                  description={a.mode === "CHAT" ? "Adjust the time if needed. The chat room opens automatically." : "Adjust the time if needed, then send the meeting link."}
+                  title={emergency ? `Emergency ${a.mode === "CHAT" ? "chat" : "call"}` : a.mode === "CHAT" ? "Confirm this chat" : "Confirm this call"}
+                  description={
+                    emergency
+                      ? "The client wants to talk now. Accept to start straight away, or decline for a full refund."
+                      : offered.length > 1
+                        ? "Pick one of the client's times, or set another."
+                        : a.mode === "CHAT"
+                          ? "Adjust the time if needed. The chat room opens automatically."
+                          : "Adjust the time if needed, then send the meeting link."
+                  }
                 />
                 <div className="px-5 py-5">
                   <ScheduleForm {...schedule} mode="confirm" />
@@ -204,6 +218,29 @@ export function AppointmentManageView({
         </aside>
       </div>
     </div>
+  );
+}
+
+function ClientProfileFacts({ client: c }: { client: AppointmentDetail["client"] }) {
+  const place = [c.city, c.state, c.country].filter(Boolean).join(", ");
+  const facts: [string, string | null][] = [
+    ["Age", c.dateOfBirth ? `${ageFrom(c.dateOfBirth)} years` : null],
+    ["Gender", c.gender],
+    ["Profession", c.profession],
+    ["Religion", c.religion],
+    ["Lives in", place || null],
+  ];
+  const shown = facts.filter(([, v]) => v);
+  if (!shown.length) return <p className="text-[12.5px] text-ink-3">No profile details shared yet.</p>;
+  return (
+    <dl className="mt-1 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 text-[13px]">
+      {shown.map(([k, v]) => (
+        <div key={k} className="min-w-0">
+          <dt className="text-[11.5px] text-ink-3">{k}</dt>
+          <dd className="truncate font-medium">{v}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

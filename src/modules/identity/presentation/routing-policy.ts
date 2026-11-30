@@ -4,7 +4,7 @@ import type { Role } from "../domain/role";
  * Which portal each role lives in. Pure and edge-safe: used by middleware.
  *
  * Middleware only sees the role baked into the session token, which goes
- * stale the moment a super admin changes someone's role. So middleware only
+ * stale the moment an account is suspended or its role changes. So middleware only
  * decides "signed in or not"; which portal a user may enter is decided by the
  * server guards (requirePortal), which read the role fresh from the database.
  * Deciding portals here too would bounce a just-promoted user between
@@ -13,15 +13,12 @@ import type { Role } from "../domain/role";
 
 export const HOME_BY_ROLE: Record<Role, string> = {
   USER: "/dashboard",
-  MENTOR: "/mentor",
   ADMIN: "/admin",
-  SUPER_ADMIN: "/admin",
 };
 
 const AUTH_PAGES = ["/login", "/register"];
-const USER_PORTAL = ["/dashboard", "/consultants", "/book", "/appointments", "/checkout", "/notifications", "/settings"];
+const USER_PORTAL = ["/dashboard", "/book", "/appointments", "/checkout", "/notifications", "/settings"];
 const ADMIN_PORTAL = ["/admin"];
-const MENTOR_PORTAL = ["/mentor"];
 
 const matches = (path: string, prefixes: string[]) =>
   prefixes.some((p) => path === p || path.startsWith(`${p}/`));
@@ -33,7 +30,7 @@ export function decideRoute(path: string, role: Role | null): RouteDecision {
     return role ? { type: "redirect", to: HOME_BY_ROLE[role] } : { type: "allow" };
   }
 
-  if (matches(path, ADMIN_PORTAL) || matches(path, MENTOR_PORTAL) || matches(path, USER_PORTAL)) {
+  if (matches(path, ADMIN_PORTAL) || matches(path, USER_PORTAL)) {
     return role ? { type: "allow" } : { type: "login" };
   }
 

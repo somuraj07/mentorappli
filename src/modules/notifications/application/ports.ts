@@ -28,9 +28,6 @@ export interface Mailer {
 /** Read-only lookups the subscribers need to phrase messages. */
 export interface Directory {
   user(id: string): Promise<{ id: string; name: string; email: string; timezone: string } | null>;
-  consultantName(id: string): Promise<string | null>;
+  /** The admin account (there is one), if active. */
   adminRecipients(): Promise<{ id: string; email: string }[]>;
-  superAdminRecipients(): Promise<{ id: string; email: string }[]>;
-  /** The active mentor login running this profile, if any. */
-  mentorRecipient(consultantId: string): Promise<{ id: string; email: string } | null>;
 }

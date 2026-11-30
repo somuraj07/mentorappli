@@ -1,8 +1,7 @@
 import { isUniqueViolation } from "@/core/db/errors";
-import { ConflictError, NotFoundError, ValidationError } from "@/core/errors/app-error";
+import { ConflictError, InvalidStateError, NotFoundError } from "@/core/errors/app-error";
 import { addMinutes } from "@/core/time/zoned";
-import { priceFor, rateFor, type SessionMode } from "@/modules/consultants/domain/consultant";
-import { WeeklySchedule } from "@/modules/consultants/domain/weekly-schedule";
+import { priceFor, rateFor, type BookingKind, type SessionMode } from "@/modules/consultants/domain/consultant";
 import { Appointment } from "../domain/appointment";
 import { BookingPolicy } from "../domain/policy";
 import type { AppointmentRepository, Clock, ConsultantLookup, EventDispatcher } from "./ports";
@@ -11,7 +10,9 @@ export interface RequestAppointmentInput {
   userId: string;
   consultantId: string;
   mode: SessionMode;
-  start: Date;
+  kind: BookingKind;
+  /** Standard: 1–3 times the client offers. Emergency: empty (it's "now"). */
+  starts: Date[];
   durationMinutes: number;
   topic: string;
   details: string | null;
@@ -19,13 +20,13 @@ export interface RequestAppointmentInput {
 
 export interface PreparedRequest {
   consultantId: string;
-  consultantName: string;
   priceMinor: number;
 }
 
 /**
- * A client asks for a session. This does not reserve the slot — only a
- * confirmation does — but we reject requests that could never be honoured
+ * A client asks for a session. Standard requests offer up to three times;
+ * nothing is reserved until the admin confirms one. Emergency requests ask
+ * to talk now. Requests that could never be honoured are rejected up front
  * so the queue stays clean.
  *
  * Paid sessions run in two steps: `prepare` validates and prices the request
@@ -43,20 +44,31 @@ export class RequestAppointment {
   /** Every check a new request must pass, without saving anything. */
   async prepare(input: RequestAppointmentInput): Promise<PreparedRequest> {
     const consultant = await this.consultants.findById(input.consultantId);
-    if (!consultant || !consultant.isActive) throw new NotFoundError("Mentor");
+    if (!consultant) throw new NotFoundError("Practice");
+    if (!consultant.isActive) throw new InvalidStateError("Bookings are closed right now. Please check back soon.");
 
-    const interval = { start: input.start, end: addMinutes(input.start, input.durationMinutes) };
-    const schedule = WeeklySchedule.create(consultant.availability, consultant.timezone);
-    if (!schedule.covers(interval)) {
-      throw new ValidationError(`${consultant.name} isn't available at that time.`, {
-        start: ["Outside working hours"],
-      });
+    const priceMinor = priceFor(rateFor(consultant, input.mode, input.kind), input.durationMinutes);
+    const now = this.clock.now();
+
+    if (input.kind === "EMERGENCY") {
+      // Any time of day; the admin accepts (and starts it) or declines (refund).
+      const open = await this.appointments.countOpenForUser(input.userId);
+      if (open >= BookingPolicy.maxOpenRequestsPerClient) {
+        throw new ConflictError(`You have ${open} open requests. Wait for one to be answered, or cancel one, before adding another.`);
+      }
+      Appointment.request({ ...input, priceMinor, preferredStarts: [], now });
+      return { consultantId: consultant.id, priceMinor };
     }
+
+    // Aggregate rules first (count, lead time, horizon, duration), then the schedule.
+    const draft = Appointment.request({ ...input, priceMinor, preferredStarts: input.starts, now }).snapshot();
+    // Clients may offer any time they like (not only inside the weekly hours): the admin picks one or sets another.
+    const intervals = draft.preferredStarts.map((start) => ({ start, end: addMinutes(start, input.durationMinutes) }));
 
     const [open, duplicate, clashes] = await Promise.all([
       this.appointments.countOpenForUser(input.userId),
-      this.appointments.existsOpenRequest(input.userId, consultant.id, input.start),
-      this.appointments.findConfirmedOverlapping(consultant.id, interval),
+      this.appointments.existsOpenRequest(input.userId, consultant.id, draft.requestedStart),
+      Promise.all(intervals.map((i) => this.appointments.findConfirmedOverlapping(consultant.id, i))),
     ]);
 
     if (duplicate) throw new ConflictError("You've already requested this exact slot.");
@@ -65,13 +77,9 @@ export class RequestAppointment {
         `You have ${open} open requests. Wait for one to be answered, or cancel one, before adding another.`,
       );
     }
-    if (clashes.length > 0) throw new ConflictError("That slot was just booked. Please pick another time.");
+    if (clashes.some((c) => c.length > 0)) throw new ConflictError("One of those times was just booked. Please pick another.");
 
-    // Run the aggregate's own rules (lead time, horizon, duration) now, not after payment.
-    const priceMinor = priceFor(rateFor(consultant, input.mode), input.durationMinutes);
-    Appointment.request({ ...input, priceMinor, requestedStart: input.start, now: this.clock.now() });
-
-    return { consultantId: consultant.id, consultantName: consultant.name, priceMinor };
+    return { consultantId: consultant.id, priceMinor };
   }
 
   /** Free sessions: validate and create in one go. */
@@ -80,7 +88,7 @@ export class RequestAppointment {
     const appointment = Appointment.request({
       ...input,
       priceMinor: prepared.priceMinor,
-      requestedStart: input.start,
+      preferredStarts: input.starts,
       now: this.clock.now(),
     });
 
@@ -103,18 +111,20 @@ export class RequestAppointment {
     if (await this.appointments.existsForPayment(input.paymentId)) return { created: false };
 
     const consultant = await this.consultants.findById(input.consultantId);
-    if (!consultant) throw new NotFoundError("Mentor");
+    if (!consultant) throw new NotFoundError("Practice");
 
     const appointment = Appointment.request({
       userId: input.userId,
       consultantId: consultant.id,
       mode: input.mode,
+      kind: input.kind,
       topic: input.topic,
       details: input.details,
       durationMinutes: input.durationMinutes,
       priceMinor: input.priceMinor,
-      requestedStart: input.start,
-      now: input.orderedAt,
+      preferredStarts: input.starts,
+      // Emergencies are "now" as of payment; standard time rules are judged at order time.
+      now: input.kind === "EMERGENCY" ? this.clock.now() : input.orderedAt,
       paymentId: input.paymentId,
     });
 

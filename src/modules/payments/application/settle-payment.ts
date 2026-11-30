@@ -1,7 +1,6 @@
 import { ForbiddenError, InvalidStateError, NotFoundError, ValidationError } from "@/core/errors/app-error";
 import { logger } from "@/core/logger";
 import type { RequestAppointment } from "@/modules/appointments/application/request-appointment";
-import type { ConsultantLookup } from "@/modules/appointments/application/ports";
 import { formatMoney } from "@/lib/format";
 import { settle, SETTLEABLE, type Settlement } from "../domain/payment";
 import type { Clock, PaymentNotifier, PaymentRecord, PaymentRepository, UpiGateway } from "./ports";
@@ -20,7 +19,6 @@ export class SettlePayment {
     private readonly payments: PaymentRepository,
     private readonly gateway: UpiGateway,
     private readonly requests: RequestAppointment,
-    private readonly consultants: ConsultantLookup,
     private readonly notifier: PaymentNotifier,
     private readonly clock: Clock,
   ) {}
@@ -100,7 +98,8 @@ export class SettlePayment {
         userId: payment.userId,
         consultantId: payment.consultantId,
         mode: booking.mode,
-        start: new Date(booking.start),
+        kind: booking.kind,
+        starts: booking.kind === "EMERGENCY" ? [] : (booking.starts ?? [booking.start]).map((s) => new Date(s)),
         durationMinutes: booking.durationMinutes,
         topic: booking.topic,
         details: booking.details,
@@ -110,10 +109,8 @@ export class SettlePayment {
       if (payment.fulfilmentError) await this.payments.setFulfilmentError(payment.id, null);
       if (created) {
         const fresh = await this.payments.findById(payment.id);
-        const consultant = await this.consultants.findById(payment.consultantId);
         await this.notifier.paymentConfirmed({
           userId: payment.userId,
-          consultantName: consultant?.name ?? "your mentor",
           appointmentId: fresh?.appointmentId ?? null,
           amountMinor: payment.amountMinor,
         });

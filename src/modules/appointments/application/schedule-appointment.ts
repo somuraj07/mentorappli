@@ -52,7 +52,7 @@ export class ScheduleAppointment {
       throw new ConflictError(`This overlaps a confirmed session with ${c.clientName} (“${c.topic}”).`);
     }
     if (!report.withinWorkingHours && !input.allowOutsideHours) {
-      throw new ValidationError("That time is outside the mentor's working hours.", {
+      throw new ValidationError("That time is outside your working hours.", {
         allowOutsideHours: ["Tick “Schedule outside working hours” to confirm anyway"],
       });
     }

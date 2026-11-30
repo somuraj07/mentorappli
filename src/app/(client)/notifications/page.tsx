@@ -4,7 +4,8 @@ import { requirePortal } from "@/modules/identity/presentation/guards";
 
 export const metadata: Metadata = { title: "Notifications" };
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({ searchParams }: { searchParams: Promise<{ filter?: string }> }) {
   const actor = await requirePortal("USER");
-  return <NotificationList userId={actor.id} serif />;
+  const { filter } = await searchParams;
+  return <NotificationList userId={actor.id} timeZone={actor.timezone} filter={filter === "unread" ? "unread" : "all"} />;
 }

@@ -3,15 +3,12 @@ import { cache } from "react";
 import { redirect } from "next/navigation";
 import { ForbiddenError, UnauthenticatedError } from "@/core/errors/app-error";
 import { container } from "@/server/container";
-import { hasAccess, Role, type AccessLevel } from "../domain/role";
+import { hasAccess, type AccessLevel } from "../domain/role";
 import type { User } from "../domain/user";
 import { HOME_BY_ROLE } from "./routing-policy";
 import { auth } from "./auth";
 
-export type Actor = Pick<User, "id" | "name" | "email" | "role" | "timezone"> & {
-  /** The mentor profile a MENTOR runs; null for every other role. */
-  consultantId: string | null;
-};
+export type Actor = Pick<User, "id" | "name" | "email" | "role" | "timezone">;
 
 /**
  * Resolves the session to a *fresh* user record, once per request.
@@ -25,8 +22,7 @@ export const currentActor = cache(async (): Promise<Actor | null> => {
 
   const user = await container().identity.users.findById(id);
   if (!user || !user.isActive) return null;
-  const consultantId = user.role === Role.MENTOR ? await container().consultants.repo.findIdByUserId(user.id) : null;
-  return { id: user.id, name: user.name, email: user.email, role: user.role, timezone: user.timezone, consultantId };
+  return { id: user.id, name: user.name, email: user.email, role: user.role, timezone: user.timezone };
 });
 
 /** For server actions and use-case boundaries: throws AppErrors. */
@@ -47,7 +43,7 @@ export async function requirePortal(access: AccessLevel): Promise<Actor> {
   const actor = await currentActor();
   if (!actor) redirect("/login");
   if (!hasAccess(actor.role, access)) {
-    // A plain admin on a super-admin page goes back to the admin home.
+    // A client on an admin page (or the admin on a client page) goes home.
     redirect(HOME_BY_ROLE[actor.role]);
   }
   return actor;

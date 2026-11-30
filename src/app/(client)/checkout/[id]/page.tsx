@@ -3,7 +3,7 @@ import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { CheckoutPanel } from "@/components/payments/checkout-panel";
-import { Avatar, Card } from "@/components/ui/primitives";
+import { Card } from "@/components/ui/primitives";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { requirePortal } from "@/modules/identity/presentation/guards";
 import { bookingSchema } from "@/modules/payments/domain/payment";
@@ -28,16 +28,15 @@ export default async function CheckoutPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="mx-auto max-w-xl">
-      <Link href={`/consultants/${p.consultant.slug}`} className="mb-6 inline-flex items-center gap-1 text-[13px] text-ink-2 hover:text-ink">
-        <ChevronLeft className="size-3.5" /> {p.consultant.name}
+      <Link href="/book" className="mb-6 inline-flex items-center gap-1 text-[13px] text-ink-2 hover:text-ink">
+        <ChevronLeft className="size-3.5" /> Book a session
       </Link>
 
       <Card className="mb-5 flex items-center gap-3 p-4">
-        <Avatar name={p.consultant.name} src={p.consultant.avatarUrl} size={44} />
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium">{booking.topic}</p>
           <p className="text-[12.5px] text-ink-3">
-            {booking.durationMinutes} min {booking.mode === "CHAT" ? "chat" : "call"} with {p.consultant.name} · {formatDateTime(start, actor.timezone)}
+            {booking.durationMinutes} min {booking.mode === "CHAT" ? "chat" : "call"} · {formatDateTime(start, actor.timezone)}
           </p>
         </div>
         <p className="font-semibold tabular">{formatMoney(p.amountMinor)}</p>
@@ -53,7 +52,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ id: s
         qrSrc={qrSrc}
         expiresAt={p.expiresAt?.toISOString() ?? null}
         failureReason={p.failureReason}
-        retryHref={`/consultants/${p.consultant.slug}`}
+        retryHref={`/book?mode=${booking.mode}`}
       />
     </div>
   );

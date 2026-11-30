@@ -1,25 +1,7 @@
-import { ChevronRight, IndianRupee, LayoutGrid, LockKeyhole, RotateCcw, Search, ShieldCheck, type LucideIcon } from "lucide-react";
+import { ChevronRight, IndianRupee, LockKeyhole, RotateCcw, ShieldCheck, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { CategoryIcon } from "@/components/consultants/category-icon";
 import { cn } from "@/lib/cn";
-
-/** Search box that filters the mentor directory by name, headline or topic. */
-export function MentorSearch({ action = "/consultants", defaultValue, className }: { action?: string; defaultValue?: string; className?: string }) {
-  return (
-    <form action={action} role="search" className={cn("relative", className)}>
-      <Search aria-hidden className="pointer-events-none absolute left-4 top-1/2 size-[18px] -translate-y-1/2 text-ink-3" />
-      <input
-        type="search"
-        name="q"
-        defaultValue={defaultValue}
-        placeholder="Search for a mentor or topic"
-        aria-label="Search mentors"
-        className="h-12 w-full rounded-[14px] border border-line bg-sunken pl-11 pr-4 text-[14px] text-ink placeholder:text-ink-3 transition-colors focus:border-accent focus:bg-surface focus:outline-none focus:ring-3 focus:ring-accent/15"
-      />
-    </form>
-  );
-}
 
 /** Title on the left, "See all" on the right. */
 export function SectionHeading({ title, href, linkLabel = "See all", className }: { title: string; href?: string; linkLabel?: string; className?: string }) {
@@ -86,59 +68,8 @@ export const bannerPrimary =
 export const bannerSecondary =
   "inline-flex h-11 items-center gap-2 rounded-full border border-white/60 px-5 text-[14px] font-medium text-white transition-colors hover:bg-white/10 [&_svg]:size-4";
 
-/** Grey tiles with a green icon over a short label. The last tile can be "More topics". */
-export function TopicGrid({
-  topics,
-  hrefFor,
-  moreHref,
-  className,
-}: {
-  topics: readonly string[];
-  hrefFor: (topic: string) => string;
-  moreHref?: string;
-  className?: string;
-}) {
-  return (
-    <ul className={cn("grid grid-cols-4 gap-2.5 sm:gap-3 lg:grid-cols-8", className)}>
-      {topics.map((t) => (
-        <li key={t}>
-          <Link href={hrefFor(t)} className={tile}>
-            <CategoryIcon category={t} className="size-7 text-accent" />
-            <span className="line-clamp-2 text-center text-[12px] leading-tight text-ink sm:text-[13px]">{t}</span>
-          </Link>
-        </li>
-      ))}
-      {moreHref ? (
-        <li>
-          <Link href={moreHref} className={tile}>
-            <LayoutGrid className="size-7 text-accent" strokeWidth={1.6} />
-            <span className="text-center text-[12px] leading-tight text-ink sm:text-[13px]">More topics</span>
-          </Link>
-        </li>
-      ) : null}
-    </ul>
-  );
-}
-
-const tile =
-  "flex aspect-square h-full flex-col items-center justify-center gap-2 rounded-[16px] bg-sunken p-2 transition-colors hover:bg-accent-soft sm:aspect-auto sm:min-h-[112px] sm:p-3";
-
-/** Horizontal scroll row on phones, grid from tablet up. */
-export function CardRow({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div
-      className={cn(
-        "-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 lg:grid-cols-3 xl:grid-cols-4 [&>*]:w-[78%] [&>*]:shrink-0 [&>*]:snap-start sm:[&>*]:w-auto",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
 const TRUST: { icon: LucideIcon; label: string }[] = [
-  { icon: ShieldCheck, label: "Mentors onboarded by our team" },
+  { icon: ShieldCheck, label: "Every request read by a person" },
   { icon: IndianRupee, label: "Per-minute pricing up front" },
   { icon: LockKeyhole, label: "Private, one-to-one" },
   { icon: RotateCcw, label: "Refund if declined" },
@@ -155,5 +86,43 @@ export function TrustStrip({ className }: { className?: string }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The sage "care reminder" strip: icon tile, title and line, and a dark pill action. */
+export function ReminderStrip({
+  icon: Icon,
+  title,
+  text,
+  action,
+}: {
+  icon: LucideIcon;
+  title: string;
+  text?: string;
+  action?: { href: string; label: string; external?: boolean };
+}) {
+  const btn =
+    "inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-primary px-3.5 text-[12.5px] font-semibold text-on-primary shadow-[0_6px_14px_-6px_rgb(23_58_32/0.6)] transition-colors hover:bg-accent-deep sm:h-11 sm:gap-1.5 sm:px-5 sm:text-[14px] [&_svg]:size-4";
+  return (
+    <div className="flex items-center gap-3 rounded-[20px] border border-gold/30 bg-[linear-gradient(100deg,#f2e9d6_0%,#e9ede1_60%)] p-3 shadow-[inset_0_1px_0_white] sm:gap-4 sm:p-4">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full border border-gold/40 bg-[#fbfaf6] text-gold-ink sm:size-12">
+        <Icon className="size-5 sm:size-6" strokeWidth={1.7} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-display text-[16px] font-medium leading-snug sm:text-[19px]">{title}</p>
+        {text ? <p className="mt-0.5 text-[12.5px] leading-snug text-ink-2 sm:text-[14px]">{text}</p> : null}
+      </div>
+      {action ? (
+        action.external ? (
+          <a href={action.href} target="_blank" rel="noreferrer" className={btn}>
+            {action.label} <ChevronRight />
+          </a>
+        ) : (
+          <Link href={action.href} className={btn}>
+            {action.label} <ChevronRight />
+          </Link>
+        )
+      ) : null}
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import type { DomainEvent } from "@/core/events/domain-event";
 import type { Interval } from "@/core/time/zoned";
-import type { ConsultantWithSchedule, SessionMode } from "@/modules/consultants/domain/consultant";
+import type { BookingKind, PracticeWithSchedule, SessionMode } from "@/modules/consultants/domain/consultant";
 import type { Appointment, AppointmentStatus } from "../domain/appointment";
 import type { MeetingProvider } from "../domain/meeting-link";
 
@@ -32,9 +32,9 @@ export interface EventDispatcher {
   dispatch(events: DomainEvent[]): Promise<void>;
 }
 
-/** The slice of the consultants module this module depends on. */
+/** The slice of the practice module this module depends on. */
 export interface ConsultantLookup {
-  findById(id: string): Promise<ConsultantWithSchedule | null>;
+  findById(id: string): Promise<PracticeWithSchedule | null>;
 }
 
 export interface Clock {
@@ -43,23 +43,23 @@ export interface Clock {
 
 // ── Read side ──────────────────────────────────────────────────────────────
 
+/** The practice an appointment belongs to (there is only one). */
 export interface ConsultantSummary {
   id: string;
-  name: string;
-  slug: string;
-  headline: string;
-  avatarUrl: string | null;
   timezone: string;
 }
 
 export interface AppointmentListItem {
   id: string;
   mode: SessionMode;
+  kind: BookingKind;
   topic: string;
   status: AppointmentStatus;
   durationMinutes: number;
   priceMinor: number;
   requestedStart: Date;
+  /** Times the client offered (standard), earliest first. */
+  preferredStarts: Date[];
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
   meetingProvider: MeetingProvider | null;
@@ -74,7 +74,21 @@ export interface AppointmentDetail extends AppointmentListItem {
   closingReason: string | null;
   version: number;
   updatedAt: Date;
-  client: { id: string; name: string; email: string; phone: string | null; timezone: string };
+  client: {
+    id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    timezone: string;
+    /** Profile the client chose to share; any of it may be missing. */
+    dateOfBirth: Date | null;
+    gender: string | null;
+    religion: string | null;
+    profession: string | null;
+    city: string | null;
+    state: string | null;
+    country: string | null;
+  };
   payment: {
     id: string;
     status: "PENDING" | "PAID" | "UNDERPAID" | "EXPIRED" | "FAILED";

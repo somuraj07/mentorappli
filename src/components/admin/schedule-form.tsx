@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, Clock, Siren, XCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/form-controls";
@@ -17,11 +17,14 @@ interface Props {
   version: number;
   mode: "confirm" | "reschedule";
   sessionMode: "CHAT" | "CALL";
-  consultantName: string;
+  /** Emergency requests can be accepted and started right away. */
+  kind?: "STANDARD" | "EMERGENCY";
+  /** Times the client offered, in the admin's zone, for one-tap picking. */
+  options?: { date: string; time: string; iso: string }[];
   adminTimeZone: string;
   clientTimeZone: string;
   durations: readonly number[];
-  /** Portal the links point into: "/admin" or "/mentor". */
+  /** Portal the links point into. */
   basePath?: string;
   defaults: {
     date: string;
@@ -58,7 +61,7 @@ function detectProvider(url: string): MeetingProvider | null {
 }
 
 export function ScheduleForm(props: Props) {
-  const { appointmentId, version, mode, sessionMode, consultantName, adminTimeZone, clientTimeZone, durations, defaults } = props;
+  const { appointmentId, version, mode, sessionMode, adminTimeZone, clientTimeZone, durations, defaults } = props;
   const isCall = sessionMode === "CALL";
 
   const [date, setDate] = useState(defaults.date);
@@ -66,11 +69,15 @@ export function ScheduleForm(props: Props) {
   const [duration, setDuration] = useState(defaults.durationMinutes);
   const [provider, setProvider] = useState<MeetingProvider>(defaults.meetingProvider);
   const [report, setReport] = useState<Report>({ state: "checking" });
+  const emergency = props.kind === "EMERGENCY" && mode === "confirm";
+  const [startNow, setStartNow] = useState(emergency);
+  const options = mode === "confirm" ? (props.options ?? []) : [];
 
   const { onSubmit, pending, fieldError } = useActionForm(scheduleAppointment, { onSuccess: props.onDone });
 
   // Live availability check, debounced so typing a time doesn't fire a request per keystroke.
   useEffect(() => {
+    if (startNow) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return;
     let ignore = false;
     setReport({ state: "checking" });
@@ -85,7 +92,7 @@ export function ScheduleForm(props: Props) {
       ignore = true;
       clearTimeout(handle);
     };
-  }, [appointmentId, date, time, duration]);
+  }, [appointmentId, date, time, duration, startNow]);
 
   const start = (() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
@@ -93,15 +100,87 @@ export function ScheduleForm(props: Props) {
     return wallClockToInstant(date, h * 60 + m, adminTimeZone);
   })();
 
-  const outsideHours = report.state === "ready" && !report.withinWorkingHours;
-  const blocked = report.state === "ready" && (report.conflicts.length > 0 || report.inPast);
+  const outsideHours = !startNow && report.state === "ready" && !report.withinWorkingHours;
+  const blocked = !startNow && report.state === "ready" && (report.conflicts.length > 0 || report.inPast);
+  const checking = !startNow && report.state === "checking";
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-5" noValidate>
       <input type="hidden" name="appointmentId" value={appointmentId} />
       <input type="hidden" name="version" value={version} />
+      {startNow ? <input type="hidden" name="startNow" value="on" /> : null}
 
-      <div className="grid grid-cols-[1fr_auto] gap-3">
+      {emergency ? (
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              { now: true, icon: Siren, label: "Start now", note: "Client is notified at once" },
+              { now: false, icon: CalendarClock, label: "Pick a time", note: "Schedule for later" },
+            ] as const
+          ).map((o) => (
+            <button
+              key={o.label}
+              type="button"
+              aria-pressed={startNow === o.now}
+              onClick={() => setStartNow(o.now)}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-[14px] border p-3 text-left transition-colors",
+                startNow === o.now
+                  ? o.now
+                    ? "border-transparent bg-danger text-white"
+                    : "border-transparent bg-accent-soft shadow-[inset_0_0_0_1.5px_var(--color-accent)]"
+                  : "border-line-strong bg-surface hover:border-ink-3",
+              )}
+            >
+              <o.icon className="size-4" />
+              <span className="text-[14px] font-semibold">{o.label}</span>
+              <span className={cn("text-[11.5px]", startNow === o.now && o.now ? "text-white/80" : "text-ink-3")}>{o.note}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {!startNow && options.length ? (
+        <fieldset>
+          <legend className="mb-2 text-[13px] font-medium">Client&apos;s preferred times</legend>
+          <div className="flex flex-col gap-2">
+            {options.map((o, i) => {
+              const on = o.date === date && o.time === time;
+              return (
+                <button
+                  key={o.iso}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setDate(o.date);
+                    setTime(o.time);
+                  }}
+                  className={cn(
+                    "flex items-center gap-3 rounded-[14px] border px-3 py-2.5 text-left transition-colors",
+                    on ? "border-transparent bg-accent-soft shadow-[inset_0_0_0_1.5px_var(--color-accent)]" : "border-line-strong bg-surface hover:border-ink-3",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "grid size-6 shrink-0 place-items-center rounded-full text-[11px] font-bold",
+                      on ? "bg-primary text-white" : "border border-line-strong text-ink-2",
+                    )}
+                  >
+                    {on ? <Check className="size-3.5" strokeWidth={3} /> : i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[14px] font-semibold">{formatDate(new Date(o.iso), adminTimeZone)}</span>
+                    <span className="block text-[12.5px] text-ink-2 tabular">{formatTime(new Date(o.iso), adminTimeZone)}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-2 text-[12px] text-ink-3">Tap one to use it, or set another time below.</p>
+        </fieldset>
+      ) : null}
+
+      <div className={cn("grid grid-cols-[1fr_auto] gap-3", startNow && "hidden")}>
         <Field label="Date" error={fieldError("date")}>
           {(p) => <Input {...p} type="date" name="date" value={date} onChange={(e) => setDate(e.target.value)} required />}
         </Field>
@@ -125,9 +204,16 @@ export function ScheduleForm(props: Props) {
       </Field>
 
       {/* Availability verdict */}
-      <AvailabilityPanel report={report} consultantName={consultantName} adminTimeZone={adminTimeZone} basePath={props.basePath ?? "/admin"} />
+      {startNow ? (
+        <p className="rounded-[var(--radius-md)] border border-danger/25 bg-danger-soft/60 px-3.5 py-3 text-[13px] text-ink-2">
+          <span className="font-semibold text-danger">Starts the moment you accept.</span>{" "}
+          {isCall ? "Have your meeting link ready below." : "The chat room opens right away."}
+        </p>
+      ) : (
+        <AvailabilityPanel report={report} adminTimeZone={adminTimeZone} basePath={props.basePath ?? "/admin"} />
+      )}
 
-      {start && clientTimeZone !== adminTimeZone ? (
+      {!startNow && start && clientTimeZone !== adminTimeZone ? (
         <p className="-mt-2 text-[12.5px] text-ink-3">
           For the client that&apos;s {formatDate(start, clientTimeZone)}, {formatTime(start, clientTimeZone)} ({clientTimeZone.replace(/_/g, " ")}).
         </p>
@@ -139,7 +225,7 @@ export function ScheduleForm(props: Props) {
           label={
             <span>
               Schedule outside working hours
-              <span className="block text-[12.5px] text-ink-3">Only if you&apos;ve agreed this with {consultantName.split(" ")[0]}.</span>
+              <span className="block text-[12.5px] text-ink-3">Only if you&apos;re happy to work at this time.</span>
             </span>
           }
         />
@@ -192,8 +278,18 @@ export function ScheduleForm(props: Props) {
         {(p) => <Textarea {...p} name="note" rows={3} defaultValue={defaults.note} maxLength={1000} />}
       </Field>
 
-      <Button type="submit" size="lg" disabled={pending || blocked || report.state === "checking"}>
-        {pending ? "Saving…" : mode === "confirm" ? (isCall ? "Confirm & send link" : "Confirm chat") : "Save changes & notify client"}
+      <Button type="submit" size="lg" variant={startNow ? "danger" : "primary"} disabled={pending || blocked || checking}>
+        {pending
+          ? "Saving…"
+          : startNow
+            ? isCall
+              ? "Accept & start call now"
+              : "Accept & start chat now"
+            : mode === "confirm"
+              ? isCall
+                ? "Confirm & send link"
+                : "Confirm chat"
+              : "Save changes & notify client"}
       </Button>
     </form>
   );
@@ -201,17 +297,13 @@ export function ScheduleForm(props: Props) {
 
 function AvailabilityPanel({
   report,
-  consultantName,
   adminTimeZone,
   basePath,
 }: {
   report: Report;
-  consultantName: string;
   adminTimeZone: string;
   basePath: string;
 }) {
-  const first = consultantName.split(" ")[0];
-
   if (report.state === "checking") {
     return (
       <div className="flex items-center gap-3 rounded-[var(--radius-md)] border border-line px-3.5 py-3">
@@ -229,10 +321,10 @@ function AvailabilityPanel({
   const headline = report.inPast
     ? "That time has already passed"
     : report.conflicts.length
-      ? `${first} is already booked then`
+      ? "You're already booked then"
       : !report.withinWorkingHours
-        ? `Outside ${first}'s working hours`
-        : `${first} is free`;
+        ? "Outside your working hours"
+        : "You're free";
 
   return (
     <div

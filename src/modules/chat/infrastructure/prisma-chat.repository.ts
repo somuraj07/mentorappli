@@ -26,7 +26,6 @@ export class PrismaChatRepository implements ChatRepository {
         scheduledStart: true,
         scheduledEnd: true,
         user: { select: { id: true, name: true } },
-        consultant: { select: { id: true, name: true, headline: true, avatarUrl: true } },
       },
     });
     if (!row) return null;
@@ -66,18 +65,16 @@ export class PrismaChatRepository implements ChatRepository {
     });
   }
 
-  async listRooms(filter: { scope: "active" | "all"; search?: string; take: number; consultantId?: string }): Promise<ChatRoomListItem[]> {
+  async listRooms(filter: { scope: "active" | "all"; search?: string; take: number }): Promise<ChatRoomListItem[]> {
     const q = filter.search?.trim();
     const rows = await this.db.appointment.findMany({
       where: {
         mode: "CHAT",
-        consultantId: filter.consultantId,
         status: filter.scope === "active" ? "CONFIRMED" : { in: ["CONFIRMED", "COMPLETED", "CANCELLED"] },
         OR: q
           ? [
               { topic: { contains: q, mode: "insensitive" } },
               { user: { name: { contains: q, mode: "insensitive" } } },
-              { consultant: { name: { contains: q, mode: "insensitive" } } },
             ]
           : undefined,
       },
@@ -91,7 +88,6 @@ export class PrismaChatRepository implements ChatRepository {
         scheduledStart: true,
         scheduledEnd: true,
         user: { select: { id: true, name: true } },
-        consultant: { select: { id: true, name: true, avatarUrl: true } },
       },
     });
 
@@ -127,7 +123,7 @@ export class PrismaChatRepository implements ChatRepository {
   }
 
   /** Confirmed chats whose latest message is from the client: the nav badge. One query. */
-  async countAwaitingReply(consultantId?: string): Promise<number> {
+  async countAwaitingReply(): Promise<number> {
     const [row] = await this.db.$queryRaw<{ n: number }[]>`
       SELECT count(*)::int AS n
       FROM appointments a
@@ -135,8 +131,7 @@ export class PrismaChatRepository implements ChatRepository {
         SELECT m.sender_id FROM chat_messages m
         WHERE m.appointment_id = a.id ORDER BY m.created_at DESC, m.id DESC LIMIT 1
       ) lm ON true
-      WHERE a.mode = 'CHAT' AND a.status = 'CONFIRMED' AND lm.sender_id = a.user_id
-        AND (${consultantId ?? null}::text IS NULL OR a.consultant_id = ${consultantId ?? null})`;
+      WHERE a.mode = 'CHAT' AND a.status = 'CONFIRMED' AND lm.sender_id = a.user_id`;
     return row?.n ?? 0;
   }
 

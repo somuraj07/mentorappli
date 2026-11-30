@@ -1,14 +1,15 @@
 # Shaakyia
 
-Private mentorship by **chat or call**. Clients pick a mentor (startup, political and business strategy, office politics, family matters, emotional support…), choose chat or call and a time, and pay a per-minute rate. Staff confirm the request: chats happen in a built-in real-time chat room; calls get a Google Meet / Zoom / Teams link.
+Private mentorship by **chat or call** with one mentor: the admin. Clients pick a topic (startup, political and business strategy, office politics, family matters, emotional support…), choose chat or call and a time, and pay a per-minute rate. The admin confirms the request: chats happen in a built-in real-time chat room; calls get a Google Meet / Zoom / Teams link.
 
 **Roles**
 
 | Role | Can |
 |---|---|
-| Client (`USER`) | Browse mentors, book chat or call, chat in real time during the session |
-| Admin (`ADMIN`) | Handle requests, confirm / reschedule / cancel sessions, chat with clients, view clients and mentors |
-| Super admin (`SUPER_ADMIN`) | Everything an admin can, plus: issue admin logins (Team), reset passwords, suspend accounts, change roles, manage mentors, photos and prices, read every chat, and the **Activity log** of every staff action |
+| Client (`USER`) | Book a chat or call (topic, time, length), pay by UPI, chat in real time during the session |
+| Admin (`ADMIN`) | **Exactly one account, and the only mentor.** Everything else: requests, confirm / reschedule / cancel, chats and calls, prices and working hours (**Prices & hours**), open or close bookings, clients (suspend, reset password), payments and refunds, and the **Activity log** |
+
+There are no mentor profiles (no names, bios, experience or photos) and no staff logins. The database allows at most one `ADMIN` (`users_single_admin` exclusion constraint).
 
 **Stack:** Next.js 15 (App Router, Server Actions) · TypeScript · Tailwind CSS v4 · Prisma 7 · Supabase Postgres · Auth.js v5 (credentials, JWT) · Zod 4
 
@@ -25,9 +26,7 @@ npm run db:deploy                 # applies prisma/migrations (no-op if already 
 npm run dev
 ```
 
-Accounts and mentor profiles live in the database. Sign in as the super admin, then edit mentors under **Admin → Mentors** and issue more staff logins from **Admin → Team**. Clients can also register themselves. `npm run db:seed` does not insert people.
-
-**Mentor photos** are uploaded from the device (resized in the browser) to the public Supabase Storage bucket `mentor-photos` (created by the seed). Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`. The key stays on the server.
+`npm run db:seed` creates the admin account from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_NAME` if there is no admin yet. Sign in as the admin, set your prices and working hours under **Admin → Prices & hours**, then switch on **Accepting bookings**. Clients register themselves.
 
 | Script | |
 |---|---|
@@ -53,7 +52,8 @@ src/
 │   ├── (marketing)/              Public landing
 │   ├── (auth)/                   /login, /register
 │   ├── (client)/                 Client portal  — role USER
-│   ├── admin/                    Admin portal   — ADMIN + SUPER_ADMIN (team/activity: super admin only)
+│   ├── (client)/book/            Booking page: prices, hours, topic picker
+│   ├── admin/                    Admin portal   — the one ADMIN
 │   └── api/                      Auth.js handler, outbox replay cron
 │
 ├── core/                         Shared kernel, no business rules
@@ -69,7 +69,7 @@ src/
 │   ├── consultants/              Profiles, WeeklySchedule value object
 │   ├── appointments/             Appointment aggregate + lifecycle use cases (CHAT or CALL)
 │   ├── chat/                     Real-time chat rooms, SSE stream, system messages
-│   ├── audit/                    Staff action log for the super admin
+│   ├── audit/                    Admin action log
 │   └── notifications/            Event subscribers → in-app notifications + mail
 │       └── each module: domain/ · application/ · infrastructure/ · presentation/
 │
@@ -126,7 +126,7 @@ The same outbox rows power the per-appointment **History** timeline in both port
   - every layout calls `requirePortal(role)`;
   - every action goes through `defineAction({ access })`;
   - both re-read the user's role from the database each request, so a demotion takes effect immediately.
-- Clients self-register as `USER`. The seeded account is the first `SUPER_ADMIN`; super admins issue admin logins from **Team**. The last active super admin can't be demoted or suspended, and nobody can change their own role.
+- Clients self-register as `USER`. The seed creates the single `ADMIN`. There is no way to create another admin or change roles from the app, and the admin can only suspend or reset passwords of client accounts, never its own.
 - Middleware only checks that you're signed in. Which portal you may enter is decided by server guards from the database role, so role changes and suspensions apply on the next request without re-login.
 - Login compares against a dummy hash when the email is unknown, so response time doesn't reveal which emails have accounts.
 
@@ -157,21 +157,17 @@ The same outbox rows power the per-appointment **History** timeline in both port
 
 ### Real-time chat
 
-- One chat room per CHAT appointment (`chat_messages`). The room opens 15 min before the scheduled start and closes 30 min after the end (`modules/chat/domain/chat-policy.ts`). Staff can post before and after the window; clients only during it. Completed or cancelled sessions are read-only.
+- One chat room per CHAT appointment (`chat_messages`). The room opens 15 min before the scheduled start and closes 30 min after the end (`modules/chat/domain/chat-policy.ts`). The admin can post before and after the window; clients only during it. Completed or cancelled sessions are read-only.
 - Delivery: the browser holds a Server-Sent Events stream (`/api/chat/[id]/stream`). Messages are pushed instantly within one server instance (in-process hub) and picked up within ~2.5 s across instances (DB poll). Streams reconnect with `Last-Event-ID`, so nothing is missed.
 - To make cross-instance delivery instant, replace `InProcessChatHub` with Postgres `LISTEN/NOTIFY`, Redis or Supabase Realtime in `container.ts`.
 
 ### Pricing
 
-Each mentor has a **chat** and a **call** rate in paise per minute. Price = rate × booked minutes (15/30/45/60/90), fixed on the appointment when requested.
+The practice (one row in `consultants`, enforced by the `consultants_singleton` constraint) has a **chat** and a **call** rate in paise per minute, a timezone, weekly hours and an **accepting bookings** switch. Price = rate × booked minutes (15/30/45/60/90), fixed on the appointment when requested.
 
-### Mentor logins
+### Migrating from the old roles
 
-1. A super admin opens a mentor (**Mentors → mentor**) and clicks **Issue login**. That creates a `MENTOR` account linked one-to-one to the profile (`consultants.user_id`) and hides the profile.
-2. The mentor signs in at `/login` and lands in `/mentor`. They set their hours, then click **Activate profile**. Only active profiles are listed and bookable.
-3. The mentor answers their own requests, confirms or declines them, runs their chats, and edits their bio and hours. Pricing, name and timezone stay with the super admin.
-4. Staff (admins and super admins) can still open any mentor's requests and chats and act for them. Clients see every business-side reply under the mentor's name.
-5. Suspending a mentor's login signs them out and hides the profile. Scoping lives in `identity/domain/scope.ts`; every operator action re-checks it, and other mentors' ids return 404.
+Migration `20261127000000_single_admin_single_mentor` keeps the oldest super admin (or, if none, the oldest admin) as the admin. Every other admin, super admin and mentor login becomes a **suspended client**. All mentor profiles are merged into one practice, keeping the active one with working hours, and past appointments and payments are moved onto it. If two confirmed sessions with different mentors overlap in time, the migration stops and asks you to reschedule one first.
 
 ### UPI payments
 
@@ -190,7 +186,7 @@ bank alert ─▶ gateway ─▶ POST /api/payments/webhook (X-Upi-Signature HMA
 - Nothing in the browser or the webhook body decides an outcome. Every path (signed webhook, checkout poll at `/api/payments/:id`, cron at `/api/cron/payments`, UTR claim) re-reads the gateway server-to-server.
 - The outcome is applied with a conditional update, so each payment settles once. `appointments.payment_id` is unique, so it books at most one request.
 - Webhook responses: `200` processed, duplicate or not ours; `400` bad signature or payload; `500` our failure, which the gateway retries and the cron backs up.
-- If a paid session is declined or cancelled, or the payment was underpaid, the refund is flagged. Super admins get notified and resolve it on **Payments**.
+- If a paid session is declined or cancelled, or the payment was underpaid, the refund is flagged. The admin gets notified and resolves it on **Payments**.
 - Every delivery and read is logged in `payment_events`.
 - Free sessions (rate ₹0) skip payment.
 

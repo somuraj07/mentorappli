@@ -1,5 +1,6 @@
 "use client";
 
+import { unstable_rethrow } from "next/navigation";
 import { useCallback, useState, useTransition, type FormEvent } from "react";
 import { toast } from "sonner";
 import type { ActionResult } from "@/core/http/action";
@@ -36,8 +37,11 @@ export function useActionForm<R>(
         let next: ActionResult<R>;
         try {
           next = await action(data);
-        } catch {
-          // The dev server was restarted, so this tab is calling an action id it no longer has.
+        } catch (error) {
+          // redirect() / notFound() in a server action arrive here as thrown control-flow
+          // errors; Next performs the navigation only if they keep propagating.
+          unstable_rethrow(error);
+          // Otherwise: the dev server was restarted, so this tab is calling an action id it no longer has.
           next = {
             ok: false,
             error: { code: "INTERNAL", message: "This page is out of date. Refresh it, then try again." },

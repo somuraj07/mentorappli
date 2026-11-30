@@ -13,18 +13,18 @@ import type {
   ClientScope,
 } from "../application/ports";
 
-const consultantSummary = {
-  select: { id: true, name: true, slug: true, headline: true, avatarUrl: true, timezone: true },
-} as const;
+const consultantSummary = { select: { id: true, timezone: true } } as const;
 
 const listSelect = {
   id: true,
   mode: true,
+  kind: true,
   topic: true,
   status: true,
   durationMinutes: true,
   priceMinor: true,
   requestedStart: true,
+  preferredStarts: true,
   scheduledStart: true,
   scheduledEnd: true,
   meetingProvider: true,
@@ -45,7 +45,22 @@ const detailSelect = {
   closingReason: true,
   version: true,
   updatedAt: true,
-  user: { select: { id: true, name: true, email: true, phone: true, timezone: true } },
+  user: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      timezone: true,
+      dateOfBirth: true,
+      gender: true,
+      religion: true,
+      profession: true,
+      city: true,
+      state: true,
+      country: true,
+    },
+  },
   payment: {
     select: { id: true, status: true, amountMinor: true, paidAmountMinor: true, utr: true, paidAt: true, refundStatus: true },
   },

@@ -16,7 +16,6 @@ export interface ChatRoom extends RoomTiming {
   durationMinutes: number;
   priceMinor: number;
   client: { id: string; name: string };
-  consultant: { id: string; name: string; headline: string; avatarUrl: string | null };
 }
 
 export interface ChatRoomListItem {
@@ -26,7 +25,6 @@ export interface ChatRoomListItem {
   scheduledStart: Date | null;
   scheduledEnd: Date | null;
   client: { id: string; name: string };
-  consultant: { id: string; name: string; avatarUrl: string | null };
   messageCount: number;
   lastMessage: { body: string; createdAt: Date; fromClient: boolean; system: boolean } | null;
 }
@@ -36,8 +34,8 @@ export interface ChatRepository {
   listMessages(appointmentId: string, options?: { after?: Date; limit?: number }): Promise<ChatMessageView[]>;
   add(message: { appointmentId: string; senderId: string | null; body: string }): Promise<ChatMessageView>;
   roomStatus(appointmentId: string): Promise<RoomTiming | null>;
-  listRooms(filter: { scope: "active" | "all"; search?: string; take: number; consultantId?: string }): Promise<ChatRoomListItem[]>;
-  countAwaitingReply(consultantId?: string): Promise<number>;
+  listRooms(filter: { scope: "active" | "all"; search?: string; take: number }): Promise<ChatRoomListItem[]>;
+  countAwaitingReply(): Promise<number>;
   stats(since: Date): Promise<{ messages: number; activeRooms: number }>;
 }
 

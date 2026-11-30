@@ -2,10 +2,10 @@ import type { Db } from "@/core/db/prisma";
 import { isUniqueViolation } from "@/core/db/errors";
 import { ConflictError } from "@/core/errors/app-error";
 import type { Role } from "../domain/role";
+import type { ClientProfile } from "../domain/profile";
 import type { User } from "../domain/user";
 import type { NewUser, UserRepository } from "../application/ports";
 import type { AccountDeletionStore } from "../application/delete-account";
-import type { MentorAccountStore } from "../application/manage-staff";
 
 const publicFields = {
   id: true,
@@ -16,6 +16,16 @@ const publicFields = {
   timezone: true,
   isActive: true,
   createdAt: true,
+  avatarUrl: true,
+  dateOfBirth: true,
+  gender: true,
+  religion: true,
+  profession: true,
+  addressLine: true,
+  city: true,
+  state: true,
+  postalCode: true,
+  country: true,
 } as const;
 
 export class PrismaUserRepository implements UserRepository {
@@ -51,14 +61,6 @@ export class PrismaUserRepository implements UserRepository {
     }
   }
 
-  async updateRole(id: string, role: Role) {
-    await this.db.user.update({ where: { id }, data: { role } });
-  }
-
-  countByRole(role: Role, options: { activeOnly?: boolean } = {}) {
-    return this.db.user.count({ where: { role, isActive: options.activeOnly ? true : undefined } });
-  }
-
   async setActive(id: string, isActive: boolean) {
     await this.db.user.update({ where: { id }, data: { isActive } });
   }
@@ -67,8 +69,12 @@ export class PrismaUserRepository implements UserRepository {
     await this.db.user.update({ where: { id }, data: { passwordHash } });
   }
 
-  listIdsByRole(role: Role) {
-    return this.db.user.findMany({ where: { role }, select: { id: true, email: true } });
+  async setAvatar(id: string, avatarUrl: string | null) {
+    await this.db.user.update({ where: { id }, data: { avatarUrl } });
+  }
+
+  updateProfile(id: string, profile: ClientProfile): Promise<User> {
+    return this.db.user.update({ where: { id }, data: profile, select: publicFields });
   }
 }
 
@@ -87,10 +93,10 @@ export interface UserListItem {
 export class PrismaUserQueries {
   constructor(private readonly db: Db) {}
 
-  async list(filter: { search?: string; role?: Role | Role[]; page: number; pageSize: number }) {
+  async list(filter: { search?: string; page: number; pageSize: number }) {
     const q = filter.search?.trim();
     const where = {
-      role: Array.isArray(filter.role) ? { in: filter.role } : filter.role,
+      role: "USER" as const,
       OR: q
         ? [
             { name: { contains: q, mode: "insensitive" as const } },
@@ -120,90 +126,6 @@ export class PrismaUserQueries {
   }
 }
 
-export interface StaffMember {
-  id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  role: Role;
-  isActive: boolean;
-  createdAt: Date;
-  createdBy: string | null;
-  confirmed: number;
-  messages: number;
-  lastActiveAt: Date | null;
-}
-
-/** Read model for the super admin "Team" page: who works here and how much. */
-export class PrismaStaffQueries {
-  constructor(private readonly db: Db) {}
-
-  async list(): Promise<StaffMember[]> {
-    const staff = await this.db.user.findMany({
-      where: { role: { in: ["ADMIN", "SUPER_ADMIN"] } },
-      orderBy: [{ role: "desc" }, { createdAt: "asc" }],
-      select: { ...publicFields, createdById: true },
-    });
-    const ids = staff.map((s) => s.id);
-    const creatorIds = [...new Set(staff.map((s) => s.createdById).filter((v): v is string => !!v))];
-
-    const [confirmed, lastSeen, creators, messageCounts] = await Promise.all([
-      this.db.auditLog.groupBy({
-        by: ["actorId"],
-        where: { actorId: { in: ids }, action: "appointment.confirmed" },
-        _count: { _all: true },
-      }),
-      this.db.auditLog.groupBy({ by: ["actorId"], where: { actorId: { in: ids } }, _max: { createdAt: true } }),
-      this.db.user.findMany({ where: { id: { in: creatorIds } }, select: { id: true, name: true } }),
-      this.db.chatMessage.groupBy({ by: ["senderId"], where: { senderId: { in: ids } }, _count: { _all: true } }),
-    ]);
-    const messagesBy = new Map(messageCounts.map((m) => [m.senderId, m._count._all]));
-
-    const confirmedBy = new Map(confirmed.map((c) => [c.actorId, c._count._all]));
-    const lastBy = new Map(lastSeen.map((c) => [c.actorId, c._max.createdAt]));
-    const creatorName = new Map(creators.map((c) => [c.id, c.name]));
-
-    return staff.map(({ createdById, timezone: _tz, ...s }) => ({
-      ...s,
-      createdBy: createdById ? (creatorName.get(createdById) ?? null) : null,
-      confirmed: confirmedBy.get(s.id) ?? 0,
-      messages: messagesBy.get(s.id) ?? 0,
-      lastActiveAt: lastBy.get(s.id) ?? null,
-    }));
-  }
-}
-
-/** Creates mentor logins and links them to their profile in one transaction. */
-export class PrismaMentorAccounts implements MentorAccountStore {
-  constructor(private readonly db: Db) {}
-
-  findProfile(consultantId: string) {
-    return this.db.consultant.findUnique({
-      where: { id: consultantId },
-      select: { id: true, name: true, timezone: true, userId: true },
-    });
-  }
-
-  async createLinkedMentor(consultantId: string, user: NewUser): Promise<User> {
-    try {
-      return await this.db.$transaction(async (tx) => {
-        const { acceptedTermsVersion: _staffAccounts, ...data } = user;
-        const created = await tx.user.create({ data, select: publicFields });
-        // Only links a profile that still has no login: loses cleanly to a concurrent issue.
-        const { count } = await tx.consultant.updateMany({
-          where: { id: consultantId, userId: null },
-          data: { userId: created.id, isActive: false },
-        });
-        if (count === 0) throw new ConflictError("This mentor already has a login.");
-        return created;
-      });
-    } catch (error) {
-      if (isUniqueViolation(error, "email")) throw new ConflictError("An account with this email already exists.");
-      throw error;
-    }
-  }
-}
-
 /** Right-to-erasure storage. See DeleteOwnAccount for the rules. */
 export class PrismaAccountDeletion implements AccountDeletionStore {
   constructor(private readonly db: Db) {}
@@ -226,6 +148,16 @@ export class PrismaAccountDeletion implements AccountDeletionStore {
           name: "Deleted user",
           email: `deleted-${userId}@deleted.invalid`,
           phone: null,
+          avatarUrl: null,
+          dateOfBirth: null,
+          gender: null,
+          religion: null,
+          profession: null,
+          addressLine: null,
+          city: null,
+          state: null,
+          postalCode: null,
+          country: null,
           passwordHash: null,
           isActive: false,
           deletedAt: at,

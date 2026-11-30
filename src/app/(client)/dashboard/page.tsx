@@ -1,23 +1,14 @@
 import type { Metadata } from "next";
-import { Clock, LockKeyhole, MessageSquare, Phone } from "lucide-react";
+import { CalendarClock, Hourglass, MessageSquare, Sprout } from "lucide-react";
 import Link from "next/link";
 import { AppointmentRow } from "@/components/appointments/appointment-row";
-import { NextSessionCard } from "@/components/appointments/session-card";
-import { cardLinks, ConsultantCard } from "@/components/consultants/consultant-card";
-import {
-  bannerPrimary,
-  bannerSecondary,
-  CardRow,
-  GreenBanner,
-  MentorSearch,
-  SectionHeading,
-  TopicGrid,
-  TrustStrip,
-} from "@/components/home/sections";
-import { ButtonLink } from "@/components/ui/button";
-import { Card, CardHeader, EmptyState } from "@/components/ui/primitives";
-import { formatDate } from "@/lib/format";
-import { MENTORSHIP_CATEGORIES } from "@/modules/consultants/domain/consultant";
+import { HeroCarousel, type HeroSlide } from "@/components/home/hero-carousel";
+import { ReminderStrip, TrustStrip } from "@/components/home/sections";
+import { topicCardItems } from "@/components/home/topic-card-items";
+import { TopicExplorer } from "@/components/home/topic-explorer";
+import { Alert, Card, CardHeader, EmptyState } from "@/components/ui/primitives";
+import { formatDate, formatMoney, formatRelative, formatTimeRange } from "@/lib/format";
+import { TOPIC_CARDS } from "@/modules/consultants/domain/consultant";
 import { requirePortal } from "@/modules/identity/presentation/guards";
 import { container } from "@/server/container";
 
@@ -25,76 +16,90 @@ export const metadata: Metadata = { title: "Home" };
 
 export default async function DashboardPage() {
   const actor = await requirePortal("USER");
-  const { appointments, consultants } = container();
+  const { appointments, practice } = container();
 
-  const [upcoming, pending, counts, featured] = await Promise.all([
+  const [upcoming, pending, counts, offer] = await Promise.all([
     appointments.queries.listForClient(actor.id, "upcoming"),
     appointments.queries.listForClient(actor.id, "pending"),
     appointments.queries.countsForClient(actor.id),
-    consultants.queries.listActive(),
+    practice.repo.get(),
   ]);
 
   const [next, ...later] = upcoming;
-  const isNew = counts.upcoming + counts.pending + counts.past === 0;
-  const topicHref = (t: string) => `/consultants?topic=${encodeURIComponent(t)}`;
+  const lowest = Math.min(offer.chatRate, offer.callRate);
+
+  const slides: HeroSlide[] = [
+    {
+      eyebrow: "Private, one-to-one",
+      title: "Talk it through",
+      accent: "today",
+      body: "Private, one-to-one mentoring by chat or call.",
+      cta: { href: "/book?mode=CHAT", label: "Start a chat" },
+      secondary: { href: "/book?kind=EMERGENCY", label: "Emergency? Talk now" },
+    },
+    {
+      eyebrow: "Work & office",
+      title: "Office politics",
+      accent: "wearing you down?",
+      body: "Plan your next move with someone who has been there.",
+      cta: { href: `/book?topic=${encodeURIComponent("Office politics")}&mode=CALL`, label: "Book a call" },
+    },
+    {
+      eyebrow: "Business strategy",
+      title: "A business at",
+      accent: "a crossroads?",
+      body: lowest > 0 ? `Talk strategy with an experienced mentor, from ${formatMoney(lowest).replace(/\.00$/, "")}/min.` : "Talk strategy with an experienced mentor.",
+      cta: { href: `/book?topic=${encodeURIComponent("Business strategies")}`, label: "Let's talk" },
+    },
+  ];
+
+  const reminder = next ? (
+    <ReminderStrip
+      icon={next.mode === "CHAT" ? MessageSquare : CalendarClock}
+      title={`Next ${next.mode === "CHAT" ? "chat" : "call"} ${formatRelative(next.scheduledStart!)}`}
+      text={`${formatTimeRange(next.scheduledStart!, next.scheduledEnd!, actor.timezone)} · ${next.topic}`}
+      action={
+        next.mode === "CHAT"
+          ? { href: `/appointments/${next.id}/chat`, label: "Open chat" }
+          : next.meetingUrl
+            ? { href: next.meetingUrl, label: "Join", external: true }
+            : { href: `/appointments/${next.id}`, label: "Details" }
+      }
+    />
+  ) : counts.pending ? (
+    <ReminderStrip
+      icon={Hourglass}
+      title="Request sent"
+      text={`We're confirming ${counts.pending === 1 ? "your time" : `${counts.pending} requests`}`}
+      action={{ href: "/appointments?tab=pending", label: "View" }}
+    />
+  ) : (
+    <ReminderStrip icon={Sprout} title="Nothing booked yet" text="Your first chat can start today" action={{ href: "/book", label: "Book" }} />
+  );
 
   return (
-    <div className="flex flex-col gap-8 sm:gap-10">
-      <header className="flex flex-col gap-4">
-        <div>
+    <div className="flex flex-col gap-10 sm:gap-12">
+      <div>
+        <header className="mb-4 sm:mb-6">
           <p className="text-[13px] text-ink-3">{formatDate(new Date(), actor.timezone)}</p>
-          <h1 className="mt-1 text-[24px] tracking-[-0.02em] sm:text-[28px]">Your sessions</h1>
-        </div>
-        <MentorSearch />
-      </header>
+          <h1 className="mt-0.5 font-display text-[28px] font-medium sm:text-[38px]">
+            Hello, <em className="italic text-gold-ink">{actor.name?.split(" ")[0] ?? "there"}</em>
+          </h1>
+        </header>
 
-      {next ? (
-        <NextSessionCard appointment={next} timeZone={actor.timezone} />
-      ) : (
-        <GreenBanner
-          eyebrow={counts.pending ? "Request sent" : "Something on your mind?"}
-          title={counts.pending ? "We're confirming your time" : "Talk it through today"}
-          facts={[
-            { icon: Clock, text: "Full refund if your request isn't accepted" },
-            { icon: LockKeyhole, text: "Private, one-to-one · chat or call" },
-          ]}
-          image={featured[0]?.avatarUrl}
-          actions={
-            <>
-              <Link href="/consultants" className={bannerPrimary}>
-                <MessageSquare /> Start a chat
-              </Link>
-              <Link href="/consultants" className={bannerSecondary}>
-                <Phone /> Book a call
-              </Link>
-            </>
-          }
+        {!offer.isActive ? (
+          <Alert tone="info" className="mb-4">New bookings are paused right now. Your existing sessions aren&apos;t affected.</Alert>
+        ) : null}
+
+        <TopicExplorer
+          items={topicCardItems(TOPIC_CARDS, (path) => path)}
+          offer={{ chatRate: offer.chatRate, callRate: offer.callRate, isActive: offer.isActive }}
+          hero={<HeroCarousel slides={slides} />}
+          reminder={reminder}
+          seeAllHref="/book"
+          otherHref={`/book?topic=${encodeURIComponent("Something else")}`}
         />
-      )}
-
-      <section>
-        <SectionHeading title="Popular topics" href="/consultants" />
-        <TopicGrid topics={MENTORSHIP_CATEGORIES.slice(0, 7)} hrefFor={topicHref} moreHref="/consultants" />
-      </section>
-
-      <section>
-        <SectionHeading title={isNew ? "Recommended for you" : "Book again"} href="/consultants" linkLabel="View all" />
-        {featured.length ? (
-          <CardRow>
-            {featured.slice(0, 4).map((c) => (
-              <ConsultantCard key={c.id} consultant={c} links={cardLinks(c.slug, true)} />
-            ))}
-          </CardRow>
-        ) : (
-          <Card>
-            <EmptyState
-              title="No mentors yet"
-              description="Our team is onboarding mentors. Check back soon."
-              action={<ButtonLink href="/notifications" variant="secondary" size="sm">Notifications</ButtonLink>}
-            />
-          </Card>
-        )}
-      </section>
+      </div>
 
       {(later.length > 0 || pending.length > 0) && (
         <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">

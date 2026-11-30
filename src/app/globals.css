@@ -1,41 +1,41 @@
 @import "tailwindcss";
 
 /*
- * Fresh green. White surfaces on a soft grey page, grey tiles for categories,
- * and one forest green (#2f7d4f) for primary actions, active states, icons and
- * the "verified" tag. Banners use a deep green gradient. Soft neutral shadows.
- * Poppins for headings, Inter for everything else.
+ * Botanical. Warm cream page, off-white cards with generous radii, pale sage
+ * for active chips and soft tiles, and one deep forest green (#234d2c) for
+ * primary actions and the hero. Poppins for headings, Inter for everything else.
  */
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-poppins), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-display: var(--font-dm-serif), ui-serif, Georgia, serif;
 
   /* Neutral ramp, a touch of green in the greys. */
-  --color-paper: #f6f7f6;
-  --color-surface: #ffffff;
-  --color-sunken: #f2f4f2;
-  --color-raised: #eef1ee;
-  --color-line: #e7ebe8;
-  --color-line-strong: #d6ddd8;
+  --color-paper: #f3f1ea;
+  --color-surface: #fbfaf6;
+  --color-sunken: #ecebe2;
+  --color-raised: #e9ede1;
+  --color-line: #e6e3d8;
+  --color-line-strong: #d3d0c3;
 
   /* Text roles. */
-  --color-ink: #17211b;
-  --color-ink-2: #4e5a53;
-  --color-ink-3: #66716a; /* 5.1:1 on white, 4.6:1 on sunken (WCAG AA) */
+  --color-ink: #16201a;
+  --color-ink-2: #4b554e;
+  --color-ink-3: #5f685f; /* 5.2:1 on surface, 4.6:1 on sunken (WCAG AA) */
 
   /* Primary action: forest green, white text (5.2:1). */
-  --color-primary: #2f7d4f;
+  --color-primary: #234d2c;
   --color-on-primary: #ffffff;
 
   /* Green accent. accent-strong for green text on white. */
-  --color-accent: #2f7d4f;
-  --color-accent-deep: #1d5235;
-  --color-accent-strong: #256a41;
-  --color-accent-soft: #e8f4ec;
+  --color-accent: #2f6b3a;
+  --color-accent-deep: #173a20;
+  --color-accent-strong: #2a5a33;
+  --color-accent-soft: #dde8cf;
   --color-on-accent: #ffffff;
-  --color-peach: #e8f4ec;
+  --color-peach: #dde8cf;
 
   /* Legacy names still used by a few components. */
   --color-cream: #ffffff;
@@ -43,6 +43,12 @@
   --color-cream-ink-2: #4e5a53;
 
   --color-star: #e0a526;
+
+  /* Champagne gold: hairlines, dots, numerals. gold-ink is 5:1 on cream. */
+  --color-gold: #c3a165;
+  --color-gold-light: #e8d3a6;
+  --color-gold-soft: #f2e9d6;
+  --color-gold-ink: #85652d;
 
   --color-success: #1c7650;
   --color-success-soft: #e5f5ec;
@@ -56,21 +62,21 @@
   --color-violet-soft: #f0ecff;
 
   /* Auth screens: same greens. All text pairs >= 4.5:1. */
-  --color-paper-warm: #f6f7f6;
+  --color-paper-warm: #f3f1ea;
   --color-field: #ffffff;
   --color-field-line: #8a948d;
   --color-ink-muted: #5d6862;
-  --color-accent-ink: #256a41;
+  --color-accent-ink: #2a5a33;
   --color-danger-ink: #b8392a;
-  --color-night: #1d5235;
+  --color-night: #173a20;
   --color-night-muted: #c4dccd;
 
   --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
 
-  --shadow-card: 0 1px 2px rgb(23 33 27 / 0.04), 0 6px 18px -10px rgb(23 33 27 / 0.12);
-  --shadow-pop: 0 18px 40px -18px rgb(23 33 27 / 0.25);
+  --shadow-card: 0 1px 2px rgb(35 50 30 / 0.04), 0 10px 24px -14px rgb(35 50 30 / 0.16);
+  --shadow-pop: 0 24px 48px -22px rgb(23 45 28 / 0.35);
   --shadow-accent: 0 0 0 0 transparent;
 
   --ease-out-soft: cubic-bezier(0.2, 0, 0, 1);
@@ -85,10 +91,43 @@
     from { transform: translateX(-100%); }
     to { transform: none; }
   }
+  @keyframes sheet-in {
+    from { transform: translateX(100%); }
+    to { transform: none; }
+  }
+  @keyframes sheet-out {
+    from { transform: none; }
+    to { transform: translateX(100%); }
+  }
+  @keyframes sheet-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes sheet-fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes nudge {
+    0%, 100% { transform: translateX(0); opacity: 0.35; }
+    50% { transform: translateX(4px); opacity: 1; }
+  }
+  @keyframes knob-hint {
+    0%, 70%, 100% { transform: translateX(0); }
+    80% { transform: translateX(14px); }
+    90% { transform: translateX(0); }
+  }
+  @keyframes sheen {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
   @keyframes pop-in {
     from { opacity: 0; transform: translateY(4px) scale(0.98); }
     to { opacity: 1; transform: none; }
   }
+}
+
+:root {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 @layer base {
@@ -98,15 +137,18 @@
   }
 
   body {
-    background: var(--color-paper);
+    background:
+      radial-gradient(1200px 600px at 100% -10%, rgb(232 211 166 / 0.16), transparent 60%),
+      radial-gradient(900px 500px at -10% 10%, rgb(205 222 186 / 0.25), transparent 60%),
+      var(--color-paper);
+    background-attachment: fixed;
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-feature-settings: "ss01", "cv11";
     -webkit-font-smoothing: antialiased;
   }
 
   ::selection {
-    background: rgb(47 125 79 / 0.2);
+    background: rgb(47 107 58 / 0.2);
     color: var(--color-ink);
   }
 
@@ -117,7 +159,8 @@
 
   h1, h2, h3, .font-serif, .font-heading {
     font-family: var(--font-heading);
-    font-weight: 600;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
 
   .tabular {
@@ -132,8 +175,29 @@
 
 /* Deep green banner, like the reference hero card. */
 @utility bg-banner {
-  background-color: var(--color-accent-deep);
-  background-image: linear-gradient(110deg, #1d5235 0%, #2f7d4f 55%, #4a9a6a 100%);
+  background-color: #12301b;
+  background-image:
+    var(--grain),
+    radial-gradient(60% 80% at 92% 0%, rgb(232 211 166 / 0.18) 0%, transparent 60%),
+    radial-gradient(110% 130% at 85% 40%, rgb(110 160 95 / 0.38) 0%, transparent 55%),
+    linear-gradient(120deg, #0e2615 0%, #183d22 48%, #24502d 100%);
+}
+
+/* Fine film grain, layered over dark surfaces so flat gradients feel printed. */
+@utility grain {
+  background-image: var(--grain);
+}
+
+/* Thin champagne hairline around dark cards. */
+@utility gold-edge {
+  box-shadow: inset 0 0 0 1px rgb(232 211 166 / 0.22), inset 0 1px 0 rgb(255 255 255 / 0.08);
+}
+
+/* Display serif for headlines and hero numbers: one weight only, so never faux-bold it. */
+@utility font-display {
+  font-family: var(--font-display);
+  font-weight: 400 !important;
+  letter-spacing: -0.01em;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -149,30 +213,13 @@
   }
 }
 
-/*
- * Ink bar: the app header in deep forest green. Instead of restyling every
- * control, the header re-points the colour tokens for its own subtree, so the
- * nav, buttons, bell, avatar and brand all invert together. Dropdowns render in
- * a portal outside the header and keep the light theme.
- */
+/* App header: translucent cream bar that blurs content scrolling under it. */
 .ink-bar {
-  --color-surface: #163d29;
-  --color-paper: #163d29;
-  --color-sunken: rgb(255 255 255 / 0.09);
-  --color-line: rgb(255 255 255 / 0.1);
-  --color-line-strong: rgb(255 255 255 / 0.16);
-  --color-ink: #f3f8f4;
-  --color-ink-2: rgb(236 244 239 / 0.74);
-  --color-ink-3: rgb(236 244 239 / 0.62); /* 5.2:1 on the bar */
-  --color-accent: #9fdcb5;
-  --color-accent-strong: #b9e7c9;
-  --color-accent-soft: rgb(159 220 181 / 0.16);
-  --color-on-accent: #123a25;
-  --color-primary: #eaf5ed;
-  --color-on-primary: #123a25;
-  background-color: var(--color-surface);
+  background-color: rgb(243 241 234 / 0.86);
   color: var(--color-ink);
-  box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.22), 0 1px 0 rgb(23 33 27 / 0.06);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+  box-shadow: 0 1px 0 rgb(35 50 30 / 0.06);
 }
 
 /* Long-form policy text. */

@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AppointmentManageView } from "@/components/admin/appointment-manage-view";
-import { isSuperAdmin } from "@/modules/identity/domain/role";
 import { requirePortal } from "@/modules/identity/presentation/guards";
 import { container } from "@/server/container";
 
 export const metadata: Metadata = { title: "Review appointment" };
 
 export default async function AdminAppointmentPage({ params }: { params: Promise<{ id: string }> }) {
-  const actor = await requirePortal("STAFF");
+  const actor = await requirePortal("ADMIN");
   const { id } = await params;
   const { queries } = container().appointments;
 
@@ -22,7 +21,6 @@ export default async function AdminAppointmentPage({ params }: { params: Promise
       timeZone={actor.timezone}
       basePath="/admin"
       back={a.status === "PENDING" ? { href: "/admin/requests", label: "Requests" } : { href: "/admin/appointments", label: "Appointments" }}
-      consultantHref={isSuperAdmin(actor.role) ? `/admin/consultants/${a.consultant.id}` : undefined}
     />
   );
 }

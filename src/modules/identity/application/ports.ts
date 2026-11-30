@@ -1,3 +1,4 @@
+import type { ClientProfile } from "../domain/profile";
 import type { Role } from "../domain/role";
 import type { User, UserWithCredentials } from "../domain/user";
 
@@ -9,7 +10,6 @@ export interface NewUser {
   timezone: string;
   phone?: string;
   role: Role;
-  createdById?: string;
   /** Policy version the person agreed to (terms, privacy, 18+). Stored with the time of agreement. */
   acceptedTermsVersion?: string;
 }
@@ -20,11 +20,10 @@ export interface UserRepository {
   findByEmailWithCredentials(email: string): Promise<UserWithCredentials | null>;
   existsByEmail(email: string): Promise<boolean>;
   create(user: NewUser): Promise<User>;
-  updateRole(id: string, role: Role): Promise<void>;
-  countByRole(role: Role, options?: { activeOnly?: boolean }): Promise<number>;
   setActive(id: string, isActive: boolean): Promise<void>;
   updatePassword(id: string, passwordHash: string): Promise<void>;
-  listIdsByRole(role: Role): Promise<{ id: string; email: string }[]>;
+  updateProfile(id: string, profile: ClientProfile): Promise<User>;
+  setAvatar(id: string, avatarUrl: string | null): Promise<void>;
 }
 
 export interface PasswordResetTokenStore {

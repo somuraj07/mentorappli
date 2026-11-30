@@ -3,7 +3,6 @@ import Link from "next/link";
 import { MEETING_PROVIDER_LABEL } from "@/modules/appointments/domain/meeting-link";
 import type { AppointmentListItem } from "@/modules/appointments/application/ports";
 import { formatDate, formatTimeRange, formatRelative } from "@/lib/format";
-import { Avatar } from "@/components/ui/primitives";
 import { cn } from "@/lib/cn";
 
 const joinBtn =
@@ -31,11 +30,10 @@ export function NextSessionCard({ appointment, timeZone }: { appointment: Appoin
           <p className="mt-2 text-[15px] text-white/85">{formatDate(start, timeZone)}</p>
 
           <div className="mt-6 flex items-center gap-3 border-t border-white/15 pt-5">
-            <Avatar name={appointment.consultant.name} src={appointment.consultant.avatarUrl} size={40} className="ring-2 ring-white/40" />
             <div className="min-w-0">
               <p className="truncate text-[15px] font-semibold">{appointment.topic}</p>
               <p className="truncate text-[13px] text-white/80">
-                {mode} with {appointment.consultant.name}
+                {mode} with your mentor
               </p>
             </div>
           </div>

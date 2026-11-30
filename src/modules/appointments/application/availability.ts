@@ -1,4 +1,4 @@
-import { NotFoundError } from "@/core/errors/app-error";
+import { InvalidStateError, NotFoundError } from "@/core/errors/app-error";
 import { addMinutes, overlaps } from "@/core/time/zoned";
 import { WeeklySchedule } from "@/modules/consultants/domain/weekly-schedule";
 import { BookingPolicy } from "../domain/policy";
@@ -12,7 +12,7 @@ export interface AvailabilityReport {
 }
 
 /**
- * Answers "can this consultant take a session at this time?" for the admin
+ * Answers "can the practice take a session at this time?" for the admin
  * review screen and for the schedule use case's precondition check.
  */
 export class CheckAvailability {
@@ -29,7 +29,7 @@ export class CheckAvailability {
     excludeAppointmentId?: string;
   }): Promise<AvailabilityReport> {
     const consultant = await this.consultants.findById(input.consultantId);
-    if (!consultant) throw new NotFoundError("Mentor");
+    if (!consultant) throw new NotFoundError("Practice");
 
     const interval = { start: input.start, end: addMinutes(input.start, input.durationMinutes) };
     const schedule = WeeklySchedule.create(consultant.availability, consultant.timezone);
@@ -57,7 +57,7 @@ export interface BookableSlot {
   available: boolean;
 }
 
-/** Client-facing slot grid for one calendar day in the consultant's zone. */
+/** Client-facing slot grid for one calendar day in the practice's zone. */
 export class GetBookableSlots {
   constructor(
     private readonly consultants: ConsultantLookup,
@@ -67,7 +67,8 @@ export class GetBookableSlots {
 
   async execute(input: { consultantId: string; dateKey: string; durationMinutes: number }): Promise<BookableSlot[]> {
     const consultant = await this.consultants.findById(input.consultantId);
-    if (!consultant || !consultant.isActive) throw new NotFoundError("Mentor");
+    if (!consultant) throw new NotFoundError("Practice");
+    if (!consultant.isActive) throw new InvalidStateError("Bookings are closed right now. Please check back soon.");
 
     const schedule = WeeklySchedule.create(consultant.availability, consultant.timezone);
     const starts = schedule.candidateStarts(input.dateKey, input.durationMinutes, BookingPolicy.slotStepMinutes);

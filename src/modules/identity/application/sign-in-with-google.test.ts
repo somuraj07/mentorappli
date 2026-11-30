@@ -4,6 +4,7 @@ import type { EventBus } from "@/core/events/event-bus";
 import type { User } from "../domain/user";
 import type { NewUser, UserRepository } from "./ports";
 import { SignInWithGoogle } from "./sign-in-with-google";
+import { NO_PROFILE } from "../domain/profile";
 
 function setup(existing: User[] = []) {
   const store = [...existing];
@@ -12,7 +13,7 @@ function setup(existing: User[] = []) {
     findByEmail: async (email: string) => store.find((u) => u.email === email) ?? null,
     create: async (u: NewUser) => {
       created.push(u);
-      const user: User = { ...u, id: `u${store.length + 1}`, phone: null, isActive: true, createdAt: new Date(0) };
+      const user: User = { ...u, id: `u${store.length + 1}`, phone: null, ...NO_PROFILE, isActive: true, createdAt: new Date(0) };
       store.push(user);
       return user;
     },
@@ -37,7 +38,7 @@ describe("SignInWithGoogle", () => {
 
   it("signs in an existing account with the same email without creating another", async () => {
     const existing: User = {
-      id: "u9", name: "Bob", email: "bob@example.com", role: "ADMIN", phone: null,
+      id: "u9", name: "Bob", email: "bob@example.com", role: "ADMIN", phone: null, ...NO_PROFILE,
       timezone: "Asia/Kolkata", isActive: true, createdAt: new Date(0),
     };
     const { useCase, created } = setup([existing]);
@@ -48,7 +49,7 @@ describe("SignInWithGoogle", () => {
   it("refuses unverified Google emails and suspended accounts", async () => {
     assert.equal(await setup().useCase.execute({ ...profile, emailVerified: false }), null);
     const suspended: User = {
-      id: "u9", name: "Bob", email: "bob@example.com", role: "USER", phone: null,
+      id: "u9", name: "Bob", email: "bob@example.com", role: "USER", phone: null, ...NO_PROFILE,
       timezone: "Asia/Kolkata", isActive: false, createdAt: new Date(0),
     };
     assert.equal(await setup([suspended]).useCase.execute(profile), null);

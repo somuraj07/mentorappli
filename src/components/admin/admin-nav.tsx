@@ -11,8 +11,7 @@ import {
   Inbox,
   LayoutDashboard,
   MessageSquare,
-  ShieldCheck,
-  UserRound,
+  Settings,
   Users,
   X,
   type LucideIcon,
@@ -25,7 +24,6 @@ import { PillNav } from "@/components/layout/pill-nav";
 import { cn } from "@/lib/cn";
 
 interface Props {
-  superAdmin: boolean;
   pendingCount: number;
   chatsWaiting: number;
 }
@@ -42,7 +40,7 @@ function isUnder(pathname: string, e: Entry) {
   return e.exact ? pathname === e.href : pathname === e.href || pathname.startsWith(`${e.href}/`);
 }
 
-function entries({ superAdmin, pendingCount, chatsWaiting }: Props) {
+function entries({ pendingCount, chatsWaiting }: Props) {
   const primary: Entry[] = [
     { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
     { href: "/admin/requests", label: "Requests", icon: Inbox, count: pendingCount },
@@ -50,20 +48,17 @@ function entries({ superAdmin, pendingCount, chatsWaiting }: Props) {
     { href: "/admin/appointments", label: "Sessions", icon: CalendarCheck },
   ];
   const directory: Entry[] = [
-    { href: "/admin/consultants", label: "Mentors", icon: UserRound },
-    { href: "/admin/users", label: superAdmin ? "Accounts" : "Clients", icon: Users },
+    { href: "/admin/users", label: "Clients", icon: Users },
+    { href: "/admin/settings", label: "Prices & hours", icon: Settings },
   ];
-  const owner: Entry[] = superAdmin
-    ? [
-        { href: "/admin/payments", label: "Payments", icon: IndianRupee },
-        { href: "/admin/team", label: "Team & logins", icon: ShieldCheck },
-        { href: "/admin/activity", label: "Activity log", icon: Activity },
-      ]
-    : [];
+  const owner: Entry[] = [
+    { href: "/admin/payments", label: "Payments", icon: IndianRupee },
+    { href: "/admin/activity", label: "Activity log", icon: Activity },
+  ];
   return { primary, directory, owner };
 }
 
-/** Desktop: pill nav in the top bar. Super-admin pages sit in a "More" menu. */
+/** Desktop: pill nav in the top bar. Less frequent pages sit in a "More" menu. */
 export function AdminTopNav(props: Props & { className?: string }) {
   const pathname = usePathname();
   const { primary, directory, owner } = entries(props);

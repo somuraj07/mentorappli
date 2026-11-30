@@ -13,8 +13,7 @@ export interface PillNavItem {
 }
 
 /**
- * Desktop section nav: text tabs. The current page is marked with a short
- * underline, not a tile. Colours come from tokens, so it reads inside the ink bar.
+ * Desktop section nav: text tabs. The current page sits in a soft sage pill.
  */
 export function PillNav({
   items,
@@ -42,8 +41,8 @@ export function PillNav({
           >
             <span
               className={cn(
-                "flex h-9 items-center gap-2 px-3 transition-colors duration-150 group-focus-visible:ring-2 group-focus-visible:ring-accent/60",
-                active ? "font-medium text-ink" : "text-ink-2 group-hover:text-ink",
+                "flex h-10 items-center gap-2 rounded-full px-4 transition-colors duration-150 group-focus-visible:ring-2 group-focus-visible:ring-accent/60",
+                active ? "bg-accent-soft font-semibold text-accent-strong" : "text-ink-2 group-hover:bg-sunken group-hover:text-ink",
               )}
             >
               {item.label}
@@ -58,10 +57,6 @@ export function PillNav({
                 </span>
               ) : null}
             </span>
-            <span
-              aria-hidden
-              className={cn("absolute inset-x-4 bottom-0 h-0.5 rounded-full", active ? "bg-accent" : "bg-transparent")}
-            />
           </Link>
         );
       })}

@@ -13,11 +13,11 @@ describe("decideRoute", () => {
     // A stale token role must never cause a redirect between portals (loop risk).
     assert.deepEqual(decideRoute("/admin/users", "USER"), { type: "allow" });
     assert.deepEqual(decideRoute("/dashboard", "ADMIN"), { type: "allow" });
-    assert.deepEqual(decideRoute("/admin/team", "ADMIN"), { type: "allow" });
+    assert.deepEqual(decideRoute("/admin/settings", "ADMIN"), { type: "allow" });
   });
 
   it("sends signed-in users of any role home from auth pages", () => {
-    assert.deepEqual(decideRoute("/login", "SUPER_ADMIN"), { type: "redirect", to: "/admin" });
+    assert.deepEqual(decideRoute("/login", "ADMIN"), { type: "redirect", to: "/admin" });
     assert.deepEqual(decideRoute("/register", "ADMIN"), { type: "redirect", to: "/admin" });
   });
 

@@ -1,9 +1,10 @@
 /**
- * The audit trail answers "who did what, when" for the super admin. Every
- * staff mutation records one entry after its use case succeeds. A failed
+ * The audit trail answers "who did what, when". Every admin mutation (and
+ * a client deleting their account) records one entry after its use case succeeds. A failed
  * audit write never fails the action (it is logged instead).
  */
-export type AuditEntityType = "appointment" | "consultant" | "user" | "chat" | "payment";
+/** "consultant" remains for entries written before there was a single practice. */
+export type AuditEntityType = "appointment" | "practice" | "consultant" | "user" | "chat" | "payment";
 
 export interface AuditEntry {
   actorId: string | null;

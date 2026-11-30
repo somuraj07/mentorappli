@@ -26,8 +26,13 @@ function toRecord(row: Row): PaymentRecord {
   };
 }
 
+const startsOf = (b: Booking) => (b.starts ?? [b.start]).map((s) => Date.parse(s)).sort().join(",");
 const sameBooking = (a: Booking, b: Booking) =>
-  a.mode === b.mode && Date.parse(a.start) === Date.parse(b.start) && a.durationMinutes === b.durationMinutes;
+  a.mode === b.mode &&
+  a.kind === b.kind &&
+  a.durationMinutes === b.durationMinutes &&
+  // Emergencies are "now": any open emergency checkout for the same mode and length is the same booking.
+  (a.kind === "EMERGENCY" || startsOf(a) === startsOf(b));
 
 export class PrismaPaymentRepository implements PaymentRepository {
   constructor(private readonly db: Db) {}
@@ -169,11 +174,10 @@ export interface PaymentListItem {
   createdAt: Date;
   paidAt: Date | null;
   client: { id: string; name: string; email: string };
-  consultant: { id: string; name: string };
   appointmentId: string | null;
 }
 
-/** Read model for the super admin payments page and the client checkout page. */
+/** Read model for the admin payments page and the client checkout page. */
 export class PrismaPaymentQueries {
   constructor(private readonly db: Db) {}
 
@@ -187,7 +191,6 @@ export class PrismaPaymentQueries {
         take: filter.pageSize,
         include: {
           user: { select: { id: true, name: true, email: true } },
-          consultant: { select: { id: true, name: true } },
           appointment: { select: { id: true } },
         },
       }),
@@ -207,7 +210,6 @@ export class PrismaPaymentQueries {
       createdAt: r.createdAt,
       paidAt: r.paidAt,
       client: r.user,
-      consultant: r.consultant,
       appointmentId: r.appointment?.id ?? null,
     }));
     return { items, total, refundsDue: attention };
@@ -235,7 +237,6 @@ export class PrismaPaymentQueries {
         createdAt: true,
         failureReason: true,
         refundStatus: true,
-        consultant: { select: { name: true, avatarUrl: true, slug: true } },
         appointment: { select: { id: true } },
       },
     });

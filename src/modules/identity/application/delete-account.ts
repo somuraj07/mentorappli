@@ -6,7 +6,8 @@ export interface AccountDeletionStore {
   /** Things that would cost the person money or a session if the account vanished now. */
   blockers(userId: string): Promise<{ openSessions: number; pendingPayments: number; refundsDue: number }>;
   /**
-   * Erases personal data in one transaction: name, email, phone and password
+   * Erases personal data in one transaction: name, email, phone, profile (age, gender,
+   * religion, profession, address) and password
    * are replaced, notifications deleted, the account deactivated (which also
    * ends every session). Booking and payment records stay, unlinked from the
    * person's identity, for tax and accounting retention.
@@ -24,8 +25,8 @@ export class DeleteOwnAccount {
   async execute(input: { userId: string; now: Date }): Promise<void> {
     const user = await this.users.findById(input.userId);
     if (!user) throw new NotFoundError("Account");
-    // Staff and mentor accounts are tied to the business; a super admin removes those.
-    if (user.role !== Role.USER) throw new ForbiddenError("Ask a super admin to close a staff or mentor account.");
+    // The admin account runs the business; only client accounts self-delete.
+    if (user.role !== Role.USER) throw new ForbiddenError("The admin account can't be deleted from here.");
 
     const b = await this.store.blockers(user.id);
     if (b.openSessions > 0) {
