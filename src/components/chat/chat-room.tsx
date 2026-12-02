@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowUp, ChevronLeft, Clock, Lock, WifiOff } from "lucide-react";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ArrowUp, ChevronLeft, Clock, Info, Lock, WifiOff, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { toast } from "sonner";
@@ -187,6 +188,7 @@ export function ChatRoom({ appointmentId, viewer, initialMessages, initialState,
             <p className="truncate text-[12.5px] text-ink-3">{header.subtitle}</p>
           </div>
           <StatePill state={state} connected={connected} />
+          {aside ? <DetailsSheet>{aside}</DetailsSheet> : null}
         </header>
 
         {/* Messages */}
@@ -264,6 +266,35 @@ export function ChatRoom({ appointmentId, viewer, initialMessages, initialState,
 
       {aside ? <aside className="hidden w-[320px] shrink-0 flex-col gap-4 overflow-y-auto lg:flex">{aside}</aside> : null}
     </div>
+  );
+}
+
+/** Below lg the aside has no room beside the chat, so it opens as a bottom sheet from the header. */
+function DetailsSheet({ children }: { children: React.ReactNode }) {
+  return (
+    <Dialog.Root>
+      <Dialog.Trigger
+        aria-label="Session details"
+        className="grid size-9 shrink-0 place-items-center rounded-full text-ink-2 transition-colors hover:bg-sunken hover:text-ink data-[state=open]:bg-sunken lg:hidden"
+      >
+        <Info className="size-5" />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[60] bg-[#0e2615]/45 backdrop-blur-[2px] data-[state=closed]:animate-[sheet-fade-out_200ms_ease-in] data-[state=open]:animate-[sheet-fade-in_220ms_ease-out] lg:hidden" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className="fixed inset-x-0 bottom-0 z-[60] flex max-h-[85dvh] flex-col gap-4 overflow-y-auto rounded-t-[28px] bg-paper px-3 pb-[max(16px,env(safe-area-inset-bottom))] pt-3 shadow-[0_-24px_60px_-20px_rgb(15_40_20/0.5)] outline-none data-[state=closed]:animate-[sheet-down_220ms_cubic-bezier(0.4,0,1,1)] data-[state=open]:animate-[sheet-up_320ms_cubic-bezier(0.2,0,0,1)] sm:px-5 lg:hidden"
+        >
+          <div className="flex items-center justify-between pl-2">
+            <Dialog.Title className="text-[15px] font-semibold">Session details</Dialog.Title>
+            <Dialog.Close aria-label="Close" className="grid size-9 place-items-center rounded-full text-ink-2 hover:bg-sunken hover:text-ink">
+              <X className="size-4" />
+            </Dialog.Close>
+          </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
 

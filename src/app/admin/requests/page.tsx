@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppointmentListView, type ListParams } from "@/components/admin/appointment-list-view";
+import { Inbox } from "lucide-react";
 import { PageHeader } from "@/components/ui/primitives";
 import { requirePortal } from "@/modules/identity/presentation/guards";
 
@@ -10,8 +11,8 @@ export default async function AdminRequestsPage({ searchParams }: { searchParams
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        icon={Inbox}
         title="Requests"
-        description="Clients waiting for a reply, oldest first. Open one to check availability and send a link."
       />
       <AppointmentListView
         basePath="/admin/requests"

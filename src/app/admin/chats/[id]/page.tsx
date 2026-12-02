@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { ChatRoom } from "@/components/chat/chat-room";
 import { StatusBadge } from "@/components/appointments/status-badge";
@@ -27,9 +28,9 @@ export default async function AdminChatPage({ params }: { params: Promise<{ id: 
         backHref: "/admin/chats",
       }}
       aside={
-        <Card className="p-5">
+        <Card className="animate-rise p-5 [animation-delay:120ms]">
           <StatusBadge status={room.status} />
-          <h2 className="mt-3 text-[15px] font-semibold leading-snug">{room.topic}</h2>
+          <h2 className="font-display mt-3 text-[20px] leading-snug">{room.topic}</h2>
           <dl className="mt-3 divide-y divide-line">
             <Detail label="Client">{room.client.name}</Detail>
             {room.scheduledStart && room.scheduledEnd ? (
@@ -44,9 +45,9 @@ export default async function AdminChatPage({ params }: { params: Promise<{ id: 
           </dl>
           <Link
             href={`/admin/appointments/${room.id}`}
-            className="mt-4 inline-flex text-[13px] font-medium text-accent-strong hover:underline"
+            className="group mt-4 inline-flex items-center gap-1 rounded-full border border-line px-3.5 py-1.5 text-[13px] font-medium text-accent-strong transition-colors hover:border-accent/40 hover:bg-accent-soft"
           >
-            Manage session →
+            Manage session <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </Card>
       }

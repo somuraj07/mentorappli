@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { CalendarX2, CheckCircle2, CircleDashed, Hourglass, Layers, Search, SearchX, XCircle, CalendarCheck } from "lucide-react";
 import { AppointmentsTable } from "@/components/admin/appointments-table";
 import { Input } from "@/components/ui/form-controls";
 import { Pagination } from "@/components/ui/pagination";
@@ -9,6 +9,13 @@ import { AppointmentStatus } from "@/modules/appointments/domain/appointment";
 import { container } from "@/server/container";
 
 const PAGE_SIZE = 20;
+const STATUS_ICON = {
+  PENDING: Hourglass,
+  CONFIRMED: CalendarCheck,
+  COMPLETED: CheckCircle2,
+  DECLINED: XCircle,
+  CANCELLED: CalendarX2,
+} as const;
 
 export interface ListParams {
   status?: string;
@@ -63,10 +70,11 @@ export async function AppointmentListView({
       {!lockedStatus ? (
         <SegmentedNav
           items={[
-            { href: href({ status: "" }), label: "All", count: all, active: !status },
+            { href: href({ status: "" }), label: "All", icon: Layers, count: all, active: !status },
             ...(["PENDING", "CONFIRMED", "COMPLETED", "DECLINED", "CANCELLED"] as const).map((s) => ({
               href: href({ status: s }),
               label: STATUS_META[s].label,
+              icon: STATUS_ICON[s],
               count: counts[s],
               active: status === s,
             })),
@@ -74,16 +82,16 @@ export async function AppointmentListView({
         />
       ) : null}
 
-      <Card className="overflow-hidden">
-        <form action={basePath} className="flex items-center gap-3 border-b border-line px-4 py-3 sm:px-5">
+      <Card className="animate-rise overflow-hidden [animation-delay:120ms]">
+        <form action={basePath} className="flex items-center gap-3 border-b border-line bg-paper/40 px-4 py-3.5 sm:px-5">
           {status && !lockedStatus ? <input type="hidden" name="status" value={status} /> : null}
           <div className="relative w-full max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <Input name="q" defaultValue={q} placeholder="Search client, email or topic" className="pl-8" aria-label="Search appointments" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+            <Input name="q" defaultValue={q} placeholder="Search client, email or topic" className="rounded-full pl-9 transition-shadow focus:shadow-[0_0_0_4px_rgb(47_107_58/0.1)]" aria-label="Search appointments" />
           </div>
           {q ? (
-            <a href={href({ q: "" })} className="text-[13px] text-ink-2 hover:text-ink">
-              Clear
+            <a href={href({ q: "" })} className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[13px] text-ink-2 transition-colors hover:bg-sunken hover:text-ink">
+              <XCircle className="size-3.5" /> Clear
             </a>
           ) : null}
         </form>
@@ -95,6 +103,7 @@ export async function AppointmentListView({
           </>
         ) : (
           <EmptyState
+            icon={q ? SearchX : CircleDashed}
             title={q ? "No matches" : "Nothing here"}
             description={q ? `No appointments match “${q}”.` : "Appointments in this state will show up here."}
           />

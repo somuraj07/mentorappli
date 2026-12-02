@@ -1,3 +1,4 @@
+import { CacheKeys, invalidate } from "@/core/cache/app-cache";
 import type { Db } from "@/core/db/prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ChatMessageView, ChatRepository, ChatRoomListItem } from "../application/ports";
@@ -54,8 +55,10 @@ export class PrismaChatRepository implements ChatRepository {
     return rows.reverse();
   }
 
-  add(message: { appointmentId: string; senderId: string | null; body: string }) {
-    return this.db.chatMessage.create({ data: message, select: messageSelect });
+  async add(message: { appointmentId: string; senderId: string | null; body: string }) {
+    const row = await this.db.chatMessage.create({ data: message, select: messageSelect });
+    await invalidate(CacheKeys.adminNav); // "awaiting reply" depends on who spoke last
+    return row;
   }
 
   roomStatus(appointmentId: string) {

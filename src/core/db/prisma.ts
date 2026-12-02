@@ -12,6 +12,11 @@ function createClient() {
     connectionString: env().DATABASE_URL,
     max: 20,
     connectionTimeoutMillis: 15_000,
+    // Opening a connection to the remote pooler costs ~0.9s (TCP + TLS + auth),
+    // against ~0.18s for a query. pg's default closes idle connections after
+    // 10s, so anyone who paused between clicks paid that again. Keep them warm.
+    idleTimeoutMillis: 5 * 60_000,
+    keepAlive: true,
   });
   return new PrismaClient({
     adapter,

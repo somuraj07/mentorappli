@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { CalendarClock, LockKeyhole, RotateCcw } from "lucide-react";
+import { CalendarClock, CalendarPlus } from "lucide-react";
 import { BookingForm } from "@/components/booking/booking-form";
 import { ButtonLink } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/primitives";
 import { formatMinuteOfDay } from "@/lib/format";
 import { BookingPolicy } from "@/modules/appointments/domain/policy";
 import { isMentorshipCategory } from "@/modules/consultants/domain/consultant";
@@ -23,28 +24,7 @@ export default async function BookPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto flex w-full max-w-[1040px] flex-col gap-3 pb-6 sm:gap-6 lg:pb-0">
-      <header className="relative">
-        <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-gold-ink sm:text-[13px]">
-          <span aria-hidden className="h-px w-6 bg-gold" /> Book a session
-        </span>
-        <h1 className="mt-1 font-display text-[26px] font-medium leading-[1.08] sm:text-[36px]">
-          Talk to your mentor, <em className="italic text-gold-ink">your way</em>
-        </h1>
-        <p className="mt-1.5 max-w-2xl text-[13.5px] leading-snug text-ink-2 sm:mt-2 sm:text-[15px] sm:leading-relaxed">
-          Need someone right now? Choose Emergency. Planning ahead? Offer a few times that suit you and your mentor confirms one.
-        </p>
-        <ul className="mt-3 hidden flex-wrap gap-2 sm:flex">
-          {[
-            { icon: LockKeyhole, label: "Private, one-to-one" },
-            { icon: RotateCcw, label: "Full refund if not accepted" },
-            { icon: CalendarClock, label: `Book up to ${BookingPolicy.horizonDays} days ahead` },
-          ].map((f) => (
-            <li key={f.label} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-2">
-              <f.icon className="size-3.5 text-accent" /> {f.label}
-            </li>
-          ))}
-        </ul>
-      </header>
+      <PageHeader icon={CalendarPlus} title="Book a session" />
 
       {open ? (
         <BookingForm

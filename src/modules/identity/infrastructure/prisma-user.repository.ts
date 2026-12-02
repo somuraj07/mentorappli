@@ -6,6 +6,7 @@ import type { ClientProfile } from "../domain/profile";
 import type { User } from "../domain/user";
 import type { NewUser, UserRepository } from "../application/ports";
 import type { AccountDeletionStore } from "../application/delete-account";
+import { forgetUser } from "./actor-cache";
 
 const publicFields = {
   id: true,
@@ -63,6 +64,7 @@ export class PrismaUserRepository implements UserRepository {
 
   async setActive(id: string, isActive: boolean) {
     await this.db.user.update({ where: { id }, data: { isActive } });
+    await forgetUser(id);
   }
 
   async updatePassword(id: string, passwordHash: string) {
@@ -71,10 +73,13 @@ export class PrismaUserRepository implements UserRepository {
 
   async setAvatar(id: string, avatarUrl: string | null) {
     await this.db.user.update({ where: { id }, data: { avatarUrl } });
+    await forgetUser(id);
   }
 
-  updateProfile(id: string, profile: ClientProfile): Promise<User> {
-    return this.db.user.update({ where: { id }, data: profile, select: publicFields });
+  async updateProfile(id: string, profile: ClientProfile): Promise<User> {
+    const user = await this.db.user.update({ where: { id }, data: profile, select: publicFields });
+    await forgetUser(id);
+    return user;
   }
 }
 
@@ -164,5 +169,6 @@ export class PrismaAccountDeletion implements AccountDeletionStore {
         },
       }),
     ]);
+    await forgetUser(userId);
   }
 }

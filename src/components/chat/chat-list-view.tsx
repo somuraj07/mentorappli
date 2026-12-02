@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Search, MessagesSquare, MessageCircleDashed, Radio, History, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { Input } from "@/components/ui/form-controls";
 import { Avatar, Badge, Card, EmptyState, PageHeader } from "@/components/ui/primitives";
@@ -32,48 +32,48 @@ export async function ChatListView({
     const tb = b.lastMessage?.createdAt.getTime() ?? b.scheduledStart?.getTime() ?? 0;
     return scope === "active" ? ta - tb : tb - ta;
   });
-  const waiting = rooms.filter((r) => r.lastMessage?.fromClient && r.status === "CONFIRMED").length;
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeader
+        icon={MessagesSquare}
         title="Chats"
-        description={waiting ? `${waiting} ${waiting === 1 ? "client is" : "clients are"} waiting for a reply.` : "Live chat sessions with clients."}
       />
 
       <SegmentedNav
         items={[
-          { href: `${basePath}/chats`, label: "Active", active: scope === "active" },
-          { href: `${basePath}/chats?scope=all`, label: "All chats", active: scope === "all" },
+          { href: `${basePath}/chats`, label: "Active", icon: Radio, active: scope === "active" },
+          { href: `${basePath}/chats?scope=all`, label: "All chats", icon: History, active: scope === "all" },
         ]}
       />
 
-      <Card className="overflow-hidden">
-        <form action={`${basePath}/chats`} className="border-b border-line px-4 py-3 sm:px-5">
+      <Card className="animate-rise overflow-hidden [animation-delay:120ms]">
+        <form action={`${basePath}/chats`} className="border-b border-line bg-paper/40 px-4 py-3.5 sm:px-5">
           {scope === "all" ? <input type="hidden" name="scope" value="all" /> : null}
           <div className="relative max-w-sm">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
-            <Input name="q" defaultValue={q} placeholder="Search client or topic" className="pl-8" aria-label="Search chats" />
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" />
+            <Input name="q" defaultValue={q} placeholder="Search client or topic" className="rounded-full pl-9 transition-shadow focus:shadow-[0_0_0_4px_rgb(47_107_58/0.1)]" aria-label="Search chats" />
           </div>
         </form>
 
         {sorted.length === 0 ? (
           <EmptyState
+            icon={MessageCircleDashed}
             title={scope === "active" ? "No active chats" : "No chats yet"}
             description="Chat sessions appear here once a chat request is confirmed."
           />
         ) : (
-          <ul className="divide-y divide-line">
+          <ul className="stagger divide-y divide-line">
             {sorted.map((r) => {
               const state = roomState(r, now);
               const needsReply = r.lastMessage?.fromClient && r.status === "CONFIRMED";
               return (
                 <li key={r.id}>
-                  <Link href={`${basePath}/chats/${r.id}`} className="flex gap-3 px-4 py-3.5 transition-colors hover:bg-paper sm:px-5">
+                  <Link href={`${basePath}/chats/${r.id}`} className="row-hover group flex items-center gap-3.5 px-4 py-4 sm:px-5">
                     <div className="relative">
-                      <Avatar name={r.client.name} size={42} />
+                      <Avatar name={r.client.name} size={44} className="transition-transform duration-300 group-hover:scale-105" />
                       {state === "open" ? (
-                        <span className="absolute -bottom-0.5 -right-0.5 size-3 rounded-full border-2 border-surface bg-success" aria-label="Live" />
+                        <span className="absolute -bottom-0.5 -right-0.5 size-3 animate-breathe rounded-full border-2 border-surface bg-success" aria-label="Live" />
                       ) : null}
                     </div>
                     <div className="min-w-0 flex-1">
@@ -97,6 +97,7 @@ export async function ChatListView({
                         {r.status !== "CONFIRMED" ? <Badge>{r.status.toLowerCase()}</Badge> : null}
                       </div>
                     </div>
+                    <ChevronRight className="row-nudge size-4 shrink-0 text-ink-3" />
                   </Link>
                 </li>
               );

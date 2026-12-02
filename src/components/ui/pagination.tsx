@@ -8,11 +8,13 @@ export function Pagination({
   pageSize,
   total,
   hrefFor,
+  className,
 }: {
   page: number;
   pageSize: number;
   total: number;
   hrefFor: (page: number) => string;
+  className?: string;
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total === 0) return null;
@@ -22,7 +24,7 @@ export function Pagination({
   const disabled = "pointer-events-none opacity-40";
 
   return (
-    <div className="flex items-center justify-between border-t border-line px-5 py-3 text-[13px] text-ink-2">
+    <div className={cn("flex items-center justify-between border-t border-line px-5 py-3 text-[13px] text-ink-2", className)}>
       <span className="tabular">
         {from}–{to} of {total}
       </span>

@@ -30,21 +30,35 @@ export async function remember<T>(cache: Cache, key: string, ttlSeconds: number,
 
 /** Upstash Redis over its REST API (works from serverless; no TCP pool). */
 export class UpstashRestCache implements Cache {
-  /** Set after the first refused or timed-out call, so later requests skip Redis. */
+  /** Used while Redis is unreachable; requests skip Redis until #downUntil, then try it again. */
   #memory: MemoryCache | null = null;
+  #downUntil = 0;
+  #failures = 0;
 
   constructor(
     private readonly url: string,
     private readonly token: string,
   ) {}
 
+  /**
+   * A single slow or failed call just falls back for that call (a cold TLS
+   * connect to Upstash occasionally takes >1s). Three in a row means Redis is
+   * really unreachable: skip it for a minute, then try again.
+   */
   private giveUp(error: unknown): MemoryCache {
-    if (!this.#memory) {
-      this.#memory = new MemoryCache();
+    this.#memory ??= new MemoryCache();
+    this.#failures += 1;
+    if (this.#failures >= 3 && !this.down) {
       const message = error instanceof Error ? error.message : String(error);
-      logger.warn("Redis is not usable; using the in-memory cache for this process", { message });
+      logger.warn("Redis is not usable; using the in-memory cache for a minute", { message });
+      this.#downUntil = Date.now() + 60_000;
+      this.#failures = 0;
     }
     return this.#memory;
+  }
+
+  private get down() {
+    return this.#memory !== null && Date.now() < this.#downUntil;
   }
 
   private async pipeline(commands: (string | number)[][]): Promise<unknown[]> {
@@ -53,17 +67,18 @@ export class UpstashRestCache implements Cache {
       headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
       body: JSON.stringify(commands),
       cache: "no-store",
-      signal: AbortSignal.timeout(1_500), // a slow cache must never slow the page
+      signal: AbortSignal.timeout(1_000), // a slow cache must never slow the page
     });
     if (!res.ok) throw new Error(`Upstash ${res.status}`);
     const out = (await res.json()) as { result?: unknown; error?: string }[];
     const failed = out.find((r) => r.error);
     if (failed) throw new Error(`Upstash: ${failed.error}`);
+    this.#failures = 0;
     return out.map((r) => r.result);
   }
 
   async get<T>(key: string) {
-    if (this.#memory) return this.#memory.get<T>(key);
+    if (this.down) return this.#memory!.get<T>(key);
     try {
       const [raw] = await this.pipeline([["GET", key]]);
       return typeof raw === "string" ? (JSON.parse(raw) as T) : undefined;
@@ -72,7 +87,7 @@ export class UpstashRestCache implements Cache {
     }
   }
   async set(key: string, value: unknown, ttlSeconds: number) {
-    if (this.#memory) return this.#memory.set(key, value, ttlSeconds);
+    if (this.down) return this.#memory!.set(key, value, ttlSeconds);
     try {
       await this.pipeline([["SET", key, JSON.stringify(value), "EX", ttlSeconds]]);
     } catch (error) {
@@ -81,7 +96,7 @@ export class UpstashRestCache implements Cache {
   }
   async del(keys: string[]) {
     if (!keys.length) return;
-    if (this.#memory) return this.#memory.del(keys);
+    if (this.down) return this.#memory!.del(keys);
     try {
       await this.pipeline([["DEL", ...keys]]);
     } catch (error) {
@@ -89,7 +104,7 @@ export class UpstashRestCache implements Cache {
     }
   }
   async track(group: string, key: string, ttlSeconds: number) {
-    if (this.#memory) return this.#memory.track(group, key, ttlSeconds);
+    if (this.down) return this.#memory!.track(group, key, ttlSeconds);
     try {
       await this.pipeline([["SADD", group, key], ["EXPIRE", group, ttlSeconds * 4]]);
     } catch (error) {
@@ -97,7 +112,7 @@ export class UpstashRestCache implements Cache {
     }
   }
   async members(group: string) {
-    if (this.#memory) return this.#memory.members(group);
+    if (this.down) return this.#memory!.members(group);
     try {
       const [raw] = await this.pipeline([["SMEMBERS", group]]);
       return Array.isArray(raw) ? (raw as string[]) : [];

@@ -21,14 +21,14 @@ export function AppointmentsTable({
   return (
     <>
     {/* Phones: stacked cards */}
-    <ul className="divide-y divide-line md:hidden">
+    <ul className="stagger divide-y divide-line md:hidden">
       {items.map((a) => {
         const start = a.scheduledStart ?? a.requestedStart;
         const end = a.scheduledEnd ?? addMinutes(start, a.durationMinutes);
         const ModeIcon = a.mode === "CHAT" ? MessageSquare : Phone;
         return (
           <li key={a.id}>
-            <Link href={`${basePath}/appointments/${a.id}`} className="flex items-center gap-3 px-4 py-3.5 active:bg-paper">
+            <Link href={`${basePath}/appointments/${a.id}`} className="row-hover flex items-center gap-3 px-4 py-3.5 active:bg-paper">
               <Avatar name={a.client.name} size={36} />
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5">
@@ -46,7 +46,7 @@ export function AppointmentsTable({
                   {showRequestedAge ? ` · ${formatRelative(a.createdAt)}` : ""}
                 </p>
               </div>
-              <ChevronRight className="size-4 shrink-0 text-ink-3" />
+              <ChevronRight className="row-nudge size-4 shrink-0 text-ink-3" />
             </Link>
           </li>
         );
@@ -57,7 +57,7 @@ export function AppointmentsTable({
     <div className="hidden overflow-x-auto md:block">
       <table className="w-full min-w-[760px] text-left text-[13.5px]">
         <thead>
-          <tr className="border-b border-line text-[12px] text-ink-3">
+          <tr className="border-b border-line bg-paper/40 text-[12px] text-ink-3">
             <th className="px-5 py-2.5 font-medium">Client</th>
             <th className="px-3 py-2.5 font-medium">Topic</th>
             <th className="px-3 py-2.5 font-medium">Type</th>
@@ -66,16 +66,16 @@ export function AppointmentsTable({
             {showRequestedAge ? <th className="px-5 py-2.5 text-right font-medium">Waiting</th> : null}
           </tr>
         </thead>
-        <tbody className="divide-y divide-line">
+        <tbody className="stagger divide-y divide-line">
           {items.map((a) => {
             const start = a.scheduledStart ?? a.requestedStart;
             const end = a.scheduledEnd ?? addMinutes(start, a.durationMinutes);
             const href = `${basePath}/appointments/${a.id}`;
             return (
-              <tr key={a.id} className="group relative transition-colors hover:bg-paper">
+              <tr key={a.id} className="row-hover group relative">
                 <td className="px-5 py-3">
                   <div className="flex items-center gap-2.5">
-                    <Avatar name={a.client.name} size={28} />
+                    <Avatar name={a.client.name} size={32} className="transition-transform duration-300 group-hover:scale-105" />
                     <div className="min-w-0">
                       <p className="truncate font-medium">{a.client.name}</p>
                       <p className="truncate text-[12px] text-ink-3">{a.client.email}</p>
@@ -83,7 +83,7 @@ export function AppointmentsTable({
                   </div>
                 </td>
                 <td className="max-w-[260px] px-3 py-3">
-                  <Link href={href} className="line-clamp-1 after:absolute after:inset-0 focus-visible:outline-none group-focus-within:underline">
+                  <Link href={href} className="line-clamp-1 transition-colors after:absolute after:inset-0 focus-visible:outline-none group-hover:text-accent-strong group-focus-within:underline">
                     {a.topic}
                   </Link>
                 </td>
@@ -106,7 +106,12 @@ export function AppointmentsTable({
                   </span>
                 </td>
                 {showRequestedAge ? (
-                  <td className="px-5 py-3 text-right text-ink-2 whitespace-nowrap">{formatRelative(a.createdAt).replace(" ago", "")}</td>
+                  <td className="px-5 py-3 text-right whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5 text-ink-2">
+                      {formatRelative(a.createdAt).replace(" ago", "")}
+                      <ChevronRight className="row-nudge size-3.5 text-ink-3" />
+                    </span>
+                  </td>
                 ) : null}
               </tr>
             );

@@ -9,15 +9,19 @@ import { UserMenu } from "@/components/layout/user-menu";
 import { ButtonLink } from "@/components/ui/button";
 import { profileCompletion } from "@/modules/identity/domain/profile";
 import { requirePortal } from "@/modules/identity/presentation/guards";
+import { CacheKeys, cached } from "@/core/cache/app-cache";
 import { container } from "@/server/container";
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
   const actor = await requirePortal("USER");
-  const user = await container().identity.users.findById(actor.id);
-  const completion = user ? profileCompletion(user) : undefined;
+  // Header menu details, cached (memory + Redis); user writes clear it via forgetUser.
+  const menu = await cached(CacheKeys.menu(actor.id), 300, async () => {
+    const user = await container().identity.users.findById(actor.id);
+    return user ? { name: user.name, avatarUrl: user.avatarUrl, completion: profileCompletion(user) } : null;
+  });
 
   return (
-    <div className="min-h-dvh">
+    <div className="flex min-h-dvh flex-col">
       <AppHeader
         width="max-w-6xl"
         navFrom="md"
@@ -31,10 +35,10 @@ export default async function ClientLayout({ children }: { children: React.React
             <NotificationBell userId={actor.id} allHref="/notifications" />
             <HeaderDivider />
             <UserMenu
-              name={user?.name ?? actor.name}
+              name={menu?.name ?? actor.name}
               email={actor.email}
-              completion={completion}
-              avatarUrl={user?.avatarUrl ?? null}
+              completion={menu?.completion}
+              avatarUrl={menu?.avatarUrl ?? null}
               profileHref="/profile"
               links={[
                 { href: "/profile", label: "My profile", icon: "profile" },
@@ -47,9 +51,10 @@ export default async function ClientLayout({ children }: { children: React.React
         }
       />
 
-      <main id="main" className="mx-auto max-w-6xl px-4 pb-32 pt-5 sm:px-6 sm:pt-8 md:pb-10 lg:pt-10">{children}</main>
+      <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 pb-32 pt-5 sm:px-6 sm:pt-8 md:pb-10 lg:pt-10">{children}</main>
+      {/* Desktop only, pinned to the bottom of short pages. Phones end at the tab bar. */}
       <RouteHidden paths={["/book"]}>
-        <SiteFooter className="pb-28 md:pb-0" />
+        <SiteFooter className="hidden md:block" />
       </RouteHidden>
       <ClientTabBar />
     </div>

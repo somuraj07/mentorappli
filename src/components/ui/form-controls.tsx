@@ -76,3 +76,23 @@ export function Checkbox({ className, label, ...props }: ComponentProps<"input">
     </label>
   );
 }
+
+/** A real checkbox drawn as a sliding switch. Works controlled or uncontrolled and submits like a checkbox. */
+export function Switch({ className, size = "md", ...props }: Omit<ComponentProps<"input">, "size"> & { size?: "sm" | "md" }) {
+  return (
+    <span className={cn("relative inline-flex shrink-0", size === "md" ? "h-7 w-12" : "h-6 w-10", className)}>
+      <input type="checkbox" role="switch" className="peer absolute inset-0 z-10 cursor-pointer opacity-0" {...props} />
+      <span
+        aria-hidden
+        className="absolute inset-0 rounded-full bg-line-strong transition-colors duration-300 ease-[var(--ease-out-soft)] peer-checked:bg-primary peer-focus-visible:ring-2 peer-focus-visible:ring-accent/50 peer-focus-visible:ring-offset-2"
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "absolute left-1 top-1 rounded-full bg-white shadow-[0_1px_3px_rgb(0_0_0/0.25)] transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]",
+          size === "md" ? "size-5 peer-checked:translate-x-5" : "size-4 peer-checked:translate-x-4",
+        )}
+      />
+    </span>
+  );
+}

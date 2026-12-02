@@ -1,3 +1,4 @@
+import { CacheKeys, cached, invalidate } from "@/core/cache/app-cache";
 import type { Db } from "@/core/db/prisma";
 import type { Practice, PracticeWithSchedule } from "../domain/consultant";
 import type { AvailabilityWindow } from "../domain/weekly-schedule";
@@ -15,7 +16,12 @@ const withSchedule = {
 export class PrismaPracticeRepository implements PracticeRepository {
   constructor(private readonly db: Db) {}
 
-  async get(): Promise<PracticeWithSchedule> {
+  /** The one practice, cached (memory + Redis). Writes below clear it. Money paths load by id, uncached. */
+  get(): Promise<PracticeWithSchedule> {
+    return cached(CacheKeys.practice, 300, () => this.load());
+  }
+
+  private async load(): Promise<PracticeWithSchedule> {
     const row = await this.db.consultant.findFirst({ select: withSchedule, orderBy: { createdAt: "asc" } });
     if (row) return row;
     // The migration creates the row; this only covers a hand-emptied table.
@@ -30,8 +36,10 @@ export class PrismaPracticeRepository implements PracticeRepository {
     return this.db.consultant.findUnique({ where: { id }, select: withSchedule });
   }
 
-  update(id: string, draft: PracticeDraft): Promise<Practice> {
-    return this.db.consultant.update({ where: { id }, data: draft, select: fields });
+  async update(id: string, draft: PracticeDraft): Promise<Practice> {
+    const practice = await this.db.consultant.update({ where: { id }, data: draft, select: fields });
+    await invalidate(CacheKeys.practice);
+    return practice;
   }
 
   async replaceAvailability(id: string, windows: AvailabilityWindow[]) {
@@ -39,5 +47,6 @@ export class PrismaPracticeRepository implements PracticeRepository {
       this.db.availabilityRule.deleteMany({ where: { consultantId: id } }),
       this.db.availabilityRule.createMany({ data: windows.map((w) => ({ ...w, consultantId: id })) }),
     ]);
+    await invalidate(CacheKeys.practice);
   }
 }

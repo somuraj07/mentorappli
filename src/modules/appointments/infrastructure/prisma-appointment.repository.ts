@@ -1,3 +1,4 @@
+import { CacheKeys, invalidate } from "@/core/cache/app-cache";
 import type { Db } from "@/core/db/prisma";
 import { isExclusionViolation } from "@/core/db/errors";
 import { ConcurrencyError, ConflictError } from "@/core/errors/app-error";
@@ -57,6 +58,7 @@ export class PrismaAppointmentRepository implements AppointmentRepository {
       throw error;
     }
 
+    await invalidate(CacheKeys.adminNav); // pending / awaiting-reply badges
     return events;
   }
 

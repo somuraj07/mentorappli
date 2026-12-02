@@ -1,17 +1,27 @@
 import type { Metadata } from "next";
-import { ArrowRight } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, CalendarCheck, CalendarDays, CalendarOff, IndianRupee, Inbox, MessagesSquare, Users } from "lucide-react";
 import Link from "next/link";
 import { AppointmentsTable } from "@/components/admin/appointments-table";
 import { Stat } from "@/components/admin/stat";
 import { bannerPrimary, bannerSecondary } from "@/components/home/sections";
 import { ButtonLink } from "@/components/ui/button";
-import { Alert, Avatar, Card, CardHeader, EmptyState, PageHeader } from "@/components/ui/primitives";
+import { Alert, Avatar, Card, CardHeader, EmptyState, IconTitle } from "@/components/ui/primitives";
 import { addMinutes, dateKeyInZone, wallClockToInstant } from "@/core/time/zoned";
 import { formatDate, formatMoney, formatRelative, formatTime } from "@/lib/format";
 import { requirePortal } from "@/modules/identity/presentation/guards";
 import { container } from "@/server/container";
 
 export const metadata: Metadata = { title: "Overview" };
+
+function greeting(tz: string) {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: tz }).format(new Date()));
+  if (hour < 12) return "Good morning";
+  if (hour < 17) return "Good afternoon";
+  return "Good evening";
+}
+
+const linkQuiet =
+  "inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 transition-colors hover:text-accent-strong [&_svg]:transition-transform hover:[&_svg]:translate-x-0.5";
 
 export default async function AdminOverviewPage() {
   const actor = await requirePortal("ADMIN");
@@ -24,13 +34,38 @@ export default async function AdminOverviewPage() {
   const [o, platform, recentActivity, practice] = await Promise.all([
     container().appointments.queries.adminOverview({ dayStart, dayEnd }),
     container().stats.summary(ago30),
-    container().audit.list({ page: 1, pageSize: 8 }),
+    container().audit.list({ page: 1, pageSize: 6 }),
     container().practice.repo.get(),
   ]);
 
+  const firstName = actor.name?.split(" ")[0] ?? "";
+  const now = new Date();
+
   return (
-    <div className="flex flex-col gap-8">
-      <PageHeader title="Overview" description={formatDate(new Date(), tz)} />
+    <div className="flex flex-col gap-8 sm:gap-10">
+      {/* Greeting */}
+      <header className="flex animate-rise flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <p className="flex items-center gap-2 text-[13px] text-gold-ink">
+            <span aria-hidden className="h-px w-6 bg-gold" />
+            {formatDate(now, tz)}
+          </p>
+          <h1 className="font-display mt-3 text-[32px] leading-[1.05] text-ink sm:text-[46px]">
+            {greeting(tz)}
+            {firstName ? <>, <em className="text-accent-strong">{firstName}</em></> : null}
+          </h1>
+          <p className="mt-3 max-w-lg text-[14.5px] leading-relaxed text-ink-2">
+            {o.pendingCount
+              ? `${o.pendingCount} ${o.pendingCount === 1 ? "person is" : "people are"} waiting to hear from you, and ${o.todaySessions.length || "no"} ${o.todaySessions.length === 1 ? "session is" : "sessions are"} on the calendar today.`
+              : `Your queue is clear. ${o.todaySessions.length || "No"} ${o.todaySessions.length === 1 ? "session" : "sessions"} on the calendar today.`}
+          </p>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <ButtonLink href="/admin/settings" variant="secondary" size="sm">
+            Prices &amp; hours
+          </ButtonLink>
+        </div>
+      </header>
 
       {!practice.isActive ? (
         <Alert tone="warning">
@@ -41,25 +76,33 @@ export default async function AdminOverviewPage() {
         </Alert>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <section className="bg-banner flex flex-col justify-between gap-8 rounded-[22px] p-6 text-white shadow-[var(--shadow-pop)] sm:p-8">
+      {/* Hero + at a glance */}
+      <div className="stagger grid gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <section className="bg-banner gold-edge relative isolate flex min-h-[260px] flex-col justify-between gap-8 overflow-hidden rounded-[24px] p-6 sm:min-h-[300px] sm:gap-10 sm:rounded-[28px] sm:p-7 text-white shadow-[var(--shadow-pop)] sm:p-9">
+          <svg aria-hidden viewBox="0 0 200 200" className="pointer-events-none absolute -right-10 -bottom-14 -z-10 size-[300px] text-white/[0.06]">
+            <g fill="none" stroke="currentColor" strokeWidth="1">
+              {[90, 72, 54, 36, 18].map((r) => (
+                <circle key={r} cx="100" cy="100" r={r} />
+              ))}
+            </g>
+          </svg>
+
           <div>
-            <p className="text-[15px] text-white/85">Waiting for a response</p>
-            <p className="mt-4 flex items-baseline gap-3">
-              <span
-                className="font-heading text-[56px] font-semibold leading-none tracking-[-0.03em] tabular sm:text-[72px]"
-              >
-                {o.pendingCount}
-              </span>
-              <span className="text-[16px] text-white/85">{o.pendingCount === 1 ? "request" : "requests"}</span>
+            <p className="flex items-center gap-2 text-[13px] text-gold-light">
+              <span aria-hidden className="relative flex size-1.5">{o.pendingCount ? <span className="absolute inset-0 animate-ping rounded-full bg-gold-light/70" /> : null}<span className="relative size-1.5 rounded-full bg-gold-light" /></span>
+              Waiting for a response
             </p>
-            <p className="mt-3 text-[14px] text-white/85">
-              {o.oldestPendingAt ? `Oldest came in ${formatRelative(o.oldestPendingAt)}. Answer oldest first.` : "The queue is clear."}
+            <p className="mt-6 flex items-baseline gap-4">
+              <span className="font-display text-[72px] leading-[0.85] tabular sm:text-[112px]">{o.pendingCount}</span>
+              <span className="text-[16px] text-white/80">{o.pendingCount === 1 ? "request" : "requests"}</span>
+            </p>
+            <p className="mt-5 max-w-sm text-[14px] leading-relaxed text-white/75">
+              {o.oldestPendingAt ? `The oldest came in ${formatRelative(o.oldestPendingAt)}. Answer oldest first.` : "Nothing waiting. New requests will appear here."}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Link href="/admin/requests" className={bannerPrimary}>
-              {o.pendingCount ? "Open requests" : "View requests"}
+              {o.pendingCount ? "Open requests" : "View requests"} <ArrowRight />
             </Link>
             <Link href="/admin/appointments?status=CONFIRMED" className={bannerSecondary}>
               Upcoming sessions
@@ -67,65 +110,58 @@ export default async function AdminOverviewPage() {
           </div>
         </section>
 
-        <dl className="divide-y divide-line rounded-[var(--radius-lg)] border border-line bg-surface shadow-[var(--shadow-card)]">
-          {[
-            { label: "Confirmed, next 7 days", value: String(o.confirmedNext7Days) },
-            { label: "Completed, last 30 days", value: String(o.completedLast30Days) },
-            { label: "Billed, last 30 days", value: formatMoney(o.revenueLast30DaysMinor), hint: "Completed sessions only" },
-          ].map((row) => (
-            <div key={row.label} className="flex items-baseline justify-between gap-4 px-6 py-5">
-              <dt className="min-w-0">
-                <span className="block text-[14px] text-ink-2">{row.label}</span>
-                {row.hint ? <span className="mt-1 block text-[12px] text-ink-3">{row.hint}</span> : null}
-              </dt>
-              <dd className="font-heading text-[24px] font-semibold leading-none tracking-[-0.02em] tabular">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <section className="flex flex-col rounded-[24px] border border-line bg-surface p-1.5 sm:rounded-[28px] sm:p-2 shadow-[var(--shadow-card)]">
+          <h2 className="px-5 pb-1 pt-5 text-[13px] font-medium text-ink-3">At a glance</h2>
+          <dl className="stagger flex flex-1 flex-col">
+            {[
+              { label: "Confirmed", sub: "Next 7 days", value: String(o.confirmedNext7Days), href: "/admin/appointments?status=CONFIRMED" },
+              { label: "Completed", sub: "Last 30 days", value: String(o.completedLast30Days), href: "/admin/appointments?status=COMPLETED" },
+              { label: "Billed", sub: "Completed sessions, last 30 days", value: formatMoney(o.revenueLast30DaysMinor), href: "/admin/payments" },
+            ].map((row, i) => (
+              <div key={row.label} className="flex flex-1">
+                <Link
+                  href={row.href}
+                  className="group flex flex-1 items-center justify-between gap-3 rounded-[20px] px-4 py-3.5 sm:gap-4 sm:px-5 sm:py-4 transition-colors hover:bg-paper"
+                >
+                  <dt className="flex min-w-0 items-center gap-4">
+                    <span className="font-display w-5 text-[15px] text-gold tabular">{`0${i + 1}`}</span>
+                    <span className="min-w-0">
+                      <span className="block text-[14.5px] font-medium text-ink">{row.label}</span>
+                      <span className="mt-0.5 block truncate text-[12.5px] text-ink-3">{row.sub}</span>
+                    </span>
+                  </dt>
+                  <dd className="flex items-center gap-2">
+                    <span className="font-display text-[24px] leading-none tabular sm:text-[30px]">{row.value}</span>
+                    <ArrowUpRight className="size-4 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" />
+                  </dd>
+                </Link>
+              </div>
+            ))}
+          </dl>
+        </section>
       </div>
 
+      {/* Last 30 days */}
       <section className="flex flex-col gap-4">
-          <div className="flex items-end justify-between">
-            <div>
-              <h2 className="text-[18px] tracking-[-0.01em]">Last 30 days</h2>
-            </div>
-            <Link href="/admin/activity" className="inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink">
-              Activity log <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Stat label="Clients" value={platform.clients} hint={`+${platform.newClients} new`} />
-            <Stat label="Booked value" value={formatMoney(platform.bookedRevenueMinor)} hint="Confirmed + completed" />
-            <Stat label="Chat / call requests" value={`${platform.chatRequests} / ${platform.callRequests}`} />
-            <Stat label="Chat messages" value={platform.messages} />
-          </div>
-          <Card className="overflow-hidden">
-            <CardHeader title="Your latest actions" />
-            {recentActivity.items.length ? (
-              <ol className="divide-y divide-line">
-                {recentActivity.items.map((e) => (
-                  <li key={e.id} className="px-4 py-3 text-[13.5px] sm:px-5">
-                    <p className="leading-snug">{e.summary}</p>
-                    <p className="mt-0.5 text-[12px] text-ink-3">
-                      {e.actor?.name ?? "System"} · {formatRelative(e.createdAt)}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <EmptyState title="Nothing yet" />
-            )}
-          </Card>
-        </section>
+        <SectionTitle title="The last 30 days" action={<Link href="/admin/activity" className={linkQuiet}>Activity log <ArrowRight className="size-3.5" /></Link>} />
+        <div className="stagger grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <Stat label="Clients" icon={Users} value={platform.clients} hint={`+${platform.newClients} new this month`} />
+          <Stat label="Booked value" icon={IndianRupee} value={formatMoney(platform.bookedRevenueMinor)} hint="Confirmed + completed" emphasis />
+          <Stat label="Chat / call requests" icon={CalendarCheck} value={`${platform.chatRequests} / ${platform.callRequests}`} hint="Requests received" />
+          <Stat label="Chat messages" icon={MessagesSquare} value={platform.messages} hint="Sent and received" />
+        </div>
+      </section>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      {/* Work */}
+      <div className="stagger grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card className="overflow-hidden">
           <CardHeader
-            title="Needs a response"
+            className="px-4 py-4 sm:px-6 sm:py-5"
+            title={<IconTitle icon={Inbox}>Needs a response</IconTitle>}
             description="Oldest first. Check availability, then confirm with a link or decline."
             action={
               o.pendingCount > o.recentRequests.length ? (
-                <Link href="/admin/requests" className="inline-flex items-center gap-1 text-[13px] font-medium text-ink-2 hover:text-ink">
+                <Link href="/admin/requests" className={linkQuiet}>
                   All {o.pendingCount} <ArrowRight className="size-3.5" />
                 </Link>
               ) : null
@@ -134,43 +170,100 @@ export default async function AdminOverviewPage() {
           {o.recentRequests.length ? (
             <AppointmentsTable items={o.recentRequests} timeZone={tz} showRequestedAge />
           ) : (
-            <EmptyState title="No pending requests" description="New requests from clients will land here." />
+            <EmptyState icon={Inbox} title="No pending requests" description="New requests from clients will land here." />
           )}
         </Card>
 
-        <Card>
-          <CardHeader title="Today" description={`${o.todaySessions.length} ${o.todaySessions.length === 1 ? "session" : "sessions"}`} />
-          {o.todaySessions.length ? (
-            <ol className="divide-y divide-line">
-              {o.todaySessions.map((s) => {
-                const live = s.scheduledStart! <= new Date() && new Date() < s.scheduledEnd!;
-                return (
-                  <li key={s.id}>
-                    <Link href={`/admin/appointments/${s.id}`} className="flex gap-4 px-5 py-4 transition-colors hover:bg-sunken">
-                      <div className="w-16 shrink-0 pt-0.5 text-[13px] tabular">
-                        <p className="font-medium">{formatTime(s.scheduledStart!, tz)}</p>
-                        <p className="text-ink-3">{s.durationMinutes}m</p>
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-[13.5px] font-medium">{s.topic}</p>
-                        <p className="mt-0.5 flex items-center gap-1.5 truncate text-[12.5px] text-ink-2">
-                          <Avatar name={s.client.name} size={16} /> {s.client.name}
-                        </p>
-                      </div>
-                      {live ? <span className="flex items-center gap-1.5 self-center text-[12px] text-success"><span className="size-1.5 rounded-full bg-success" />Live</span> : null}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <EmptyState
-              title="Nothing scheduled today"
-              action={<ButtonLink href="/admin/appointments?status=CONFIRMED" variant="secondary" size="sm">Upcoming sessions</ButtonLink>}
+        <div className="flex flex-col gap-6">
+          <Card className="overflow-hidden">
+            <CardHeader
+              className="px-4 py-4 sm:px-6 sm:py-5"
+              title={<IconTitle icon={CalendarDays}>Today</IconTitle>}
+              description={`${o.todaySessions.length} ${o.todaySessions.length === 1 ? "session" : "sessions"} scheduled`}
             />
-          )}
-        </Card>
+            {o.todaySessions.length ? (
+              <ol className="stagger relative px-3 py-3">
+                <span aria-hidden className="absolute bottom-6 left-[100px] top-6 w-px bg-line" />
+                {o.todaySessions.map((s) => {
+                  const live = s.scheduledStart! <= now && now < s.scheduledEnd!;
+                  const past = s.scheduledEnd! <= now;
+                  return (
+                    <li key={s.id}>
+                      <Link
+                        href={`/admin/appointments/${s.id}`}
+                        className="group relative flex items-start gap-4 rounded-[16px] px-3 py-3 transition-colors hover:bg-paper"
+                      >
+                        <div className={`w-14 shrink-0 pt-0.5 text-right text-[13px] tabular ${past ? "text-ink-3" : ""}`}>
+                          <p className="font-medium">{formatTime(s.scheduledStart!, tz)}</p>
+                          <p className="text-[12px] text-ink-3">{s.durationMinutes} min</p>
+                        </div>
+                        <span
+                          aria-hidden
+                          className={`relative z-10 mt-1.5 size-2.5 shrink-0 rounded-full ring-4 ring-surface group-hover:ring-paper ${
+                            live ? "animate-breathe bg-success" : past ? "bg-line-strong" : "bg-gold"
+                          }`}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className={`truncate text-[14px] font-medium ${past ? "text-ink-2" : ""}`}>{s.topic}</p>
+                          <p className="mt-1 flex items-center gap-1.5 truncate text-[12.5px] text-ink-2">
+                            <Avatar name={s.client.name} size={18} /> {s.client.name}
+                          </p>
+                        </div>
+                        {live ? (
+                          <span className="self-center rounded-full bg-success-soft px-2 py-0.5 text-[11.5px] font-medium text-success">Live</span>
+                        ) : null}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <EmptyState
+                icon={CalendarOff}
+                title="Nothing scheduled today"
+                action={<ButtonLink href="/admin/appointments?status=CONFIRMED" variant="secondary" size="sm">Upcoming sessions</ButtonLink>}
+              />
+            )}
+          </Card>
+
+          <Card className="overflow-hidden">
+            <CardHeader
+              className="px-4 py-4 sm:px-6 sm:py-5"
+              title={<IconTitle icon={Activity}>Recent activity</IconTitle>}
+              action={<Link href="/admin/activity" className={linkQuiet}>See all <ArrowRight className="size-3.5" /></Link>}
+            />
+            {recentActivity.items.length ? (
+              <ol className="stagger px-4 py-4 sm:px-6">
+                {recentActivity.items.map((e, i) => (
+                  <li key={e.id} className="relative flex gap-3 pb-4 last:pb-0">
+                    {i < recentActivity.items.length - 1 ? (
+                      <span aria-hidden className="absolute bottom-0 left-[3px] top-3 w-px bg-line" />
+                    ) : null}
+                    <span aria-hidden className="mt-[7px] size-[7px] shrink-0 rounded-full border border-gold bg-surface" />
+                    <div className="min-w-0">
+                      <p className="text-[13.5px] leading-snug text-ink">{e.summary}</p>
+                      <p className="mt-1 text-[12px] text-ink-3">
+                        {e.actor?.name ?? "System"} · {formatRelative(e.createdAt)}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <EmptyState icon={Activity} title="Nothing yet" />
+            )}
+          </Card>
+        </div>
       </div>
+    </div>
+  );
+}
+
+function SectionTitle({ title, action }: { title: string; action?: React.ReactNode }) {
+  return (
+    <div className="flex items-end justify-between gap-4">
+      <h2 className="font-display text-[24px] leading-none text-ink">{title}</h2>
+      {action}
     </div>
   );
 }

@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from "next";
-import { DM_Serif_Display, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Fraunces, Geist_Mono, Manrope } from "next/font/google";
 import { CookieNotice } from "@/components/layout/cookie-notice";
 import { Toaster } from "@/components/ui/toaster";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({ variable: "--font-jakarta", subsets: ["latin"], style: ["normal", "italic"] });
-const dmSerif = DM_Serif_Display({ variable: "--font-dm-serif", subsets: ["latin"], weight: "400", style: ["normal", "italic"] });
+// Manrope for interface text; Fraunces (soft optical serif) for display type and figures.
+const manrope = Manrope({ variable: "--font-body", subsets: ["latin"], display: "swap" });
+const fraunces = Fraunces({ variable: "--font-serif-display", subsets: ["latin"], style: ["normal", "italic"], axes: ["opsz", "SOFT"], display: "swap" });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
 export const metadata: Metadata = {
@@ -22,7 +23,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${jakarta.variable} ${dmSerif.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${manrope.variable} ${fraunces.variable} ${geistMono.variable}`}>
       <body className="min-h-dvh">
         <a
           href="#main"

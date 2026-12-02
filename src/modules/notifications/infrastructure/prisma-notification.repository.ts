@@ -1,3 +1,4 @@
+import { CacheKeys, invalidate } from "@/core/cache/app-cache";
 import type { Db } from "@/core/db/prisma";
 import type { Directory, NewNotification, NotificationRepository } from "../application/ports";
 
@@ -5,7 +6,9 @@ export class PrismaNotificationRepository implements NotificationRepository {
   constructor(private readonly db: Db) {}
 
   async createMany(items: NewNotification[]) {
-    if (items.length) await this.db.notification.createMany({ data: items });
+    if (!items.length) return;
+    await this.db.notification.createMany({ data: items });
+    await invalidate(...new Set(items.map((n) => CacheKeys.bell(n.userId))));
   }
 
   listForUser(userId: string, limit = 30) {
@@ -26,6 +29,7 @@ export class PrismaNotificationRepository implements NotificationRepository {
       where: { userId, readAt: null, id: ids ? { in: ids } : undefined },
       data: { readAt: new Date() },
     });
+    await invalidate(CacheKeys.bell(userId));
   }
 }
 

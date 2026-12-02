@@ -37,18 +37,14 @@ export async function NotificationList({
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 sm:gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
+      <header className="flex animate-rise flex-wrap items-end justify-between gap-3">
         <div>
-          <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-gold-ink">
-            <span aria-hidden className="h-px w-6 bg-gold" /> Updates
-          </span>
-          <h1 className="mt-1 font-display text-[28px] font-medium leading-tight sm:text-[36px]">Notifications</h1>
-          <p className="mt-0.5 text-[13.5px] text-ink-2">{unread ? `${unread} unread` : "You're all caught up."}</p>
+          <h1 className="font-display text-[28px] font-medium leading-tight sm:text-[36px]">Notifications</h1>
         </div>
         {unread ? <MarkAllReadButton /> : null}
       </header>
 
-      <nav aria-label="Filter" className="grid w-full max-w-[260px] grid-cols-2 gap-1 rounded-[14px] bg-sunken p-1">
+      <nav aria-label="Filter" className="grid w-full max-w-[260px] animate-rise grid-cols-2 gap-1 rounded-[14px] bg-sunken p-1 [animation-delay:60ms]">
         {(
           [
             { key: "all", label: "All", count: all.length },
@@ -74,8 +70,8 @@ export async function NotificationList({
       </nav>
 
       {items.length === 0 ? (
-        <div className="flex flex-col items-center rounded-[22px] border border-dashed border-line-strong bg-surface/70 px-6 py-12 text-center">
-          <span className="grid size-14 place-items-center rounded-full bg-gold-soft text-gold-ink">
+        <div className="flex animate-rise flex-col items-center rounded-[22px] border border-dashed border-line-strong bg-surface/70 px-6 py-12 text-center">
+          <span className="grid size-14 animate-float place-items-center rounded-full bg-gold-soft text-gold-ink">
             <BellOff className="size-6" />
           </span>
           <p className="mt-3 font-display text-[19px] font-medium">{filter === "unread" ? "Nothing unread" : "No notifications yet"}</p>
@@ -83,9 +79,9 @@ export async function NotificationList({
         </div>
       ) : (
         [...groups.entries()].map(([label, list]) => (
-          <section key={label}>
+          <section key={label} className="animate-rise [animation-delay:120ms]">
             <h2 className="mb-1.5 px-1 text-[12px] font-semibold text-ink-3">{label}</h2>
-            <ul className="overflow-hidden rounded-[20px] border border-line bg-surface shadow-[var(--shadow-card)]">
+            <ul className="stagger overflow-hidden rounded-[20px] border border-line bg-surface shadow-[var(--shadow-card)]">
               {list.map((n) => {
                 const body = (
                   <div className={cn("flex gap-3 px-3.5 py-3 sm:px-4", !n.readAt && "bg-accent-soft/35")}>
@@ -102,13 +98,13 @@ export async function NotificationList({
                       </div>
                       <p className="mt-0.5 text-[13px] leading-snug text-ink-2">{n.body}</p>
                     </div>
-                    {n.href ? <ChevronRight className="mt-2.5 size-4 shrink-0 text-ink-3" /> : null}
+                    {n.href ? <ChevronRight className="row-nudge mt-2.5 size-4 shrink-0 text-ink-3" /> : null}
                   </div>
                 );
                 return (
                   <li key={n.id} className="border-b border-line last:border-0">
                     {n.href ? (
-                      <Link href={n.href} className="block transition-colors hover:bg-sunken/60">
+                      <Link href={n.href} className="row-hover block">
                         {body}
                       </Link>
                     ) : (

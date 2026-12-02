@@ -664,7 +664,7 @@ function KindCard({
           <Check className="size-3" strokeWidth={3} />
         </span>
       </div>
-      <span className={cn("mt-2 hidden text-[12px] leading-snug sm:block", active ? "text-white/80" : "text-ink-2")}>{body}</span>
+      <span className={cn("mt-2 block text-[11.5px] leading-snug sm:text-[12px]", active ? "text-white/80" : "text-ink-2")}>{body}</span>
       <span className={cn("mt-2 text-[12px] font-semibold tabular", active ? "text-gold-light" : em ? "text-danger" : "text-accent-strong")}>
         from {price}
       </span>

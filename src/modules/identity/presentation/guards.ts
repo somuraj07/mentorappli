@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ForbiddenError, UnauthenticatedError } from "@/core/errors/app-error";
 import { container } from "@/server/container";
 import { hasAccess, type AccessLevel } from "../domain/role";
+import { cachedActor } from "../infrastructure/actor-cache";
 import type { User } from "../domain/user";
 import { HOME_BY_ROLE } from "./routing-policy";
 import { auth } from "./auth";
@@ -11,16 +12,18 @@ import { auth } from "./auth";
 export type Actor = Pick<User, "id" | "name" | "email" | "role" | "timezone">;
 
 /**
- * Resolves the session to a *fresh* user record, once per request.
+ * Resolves the session to a user record, once per request.
  * The JWT only proves identity; role, existence and suspension come from the
- * database, so demotions and suspensions take effect immediately.
+ * database (memoised for a few seconds, see actor-cache.ts; user writes drop
+ * the entry, so suspensions still apply on the next request).
  */
 export const currentActor = cache(async (): Promise<Actor | null> => {
   const session = await auth();
   const id = session?.user?.id;
   if (!id) return null;
 
-  const user = await container().identity.users.findById(id);
+  const users = container().identity.users;
+  const user = await cachedActor(id, (uid) => users.findById(uid));
   if (!user || !user.isActive) return null;
   return { id: user.id, name: user.name, email: user.email, role: user.role, timezone: user.timezone };
 });

@@ -21,10 +21,12 @@ export function AppHeader({
 }) {
   return (
     <header className="ink-bar sticky top-0 z-40">
-      <div className={cn("mx-auto flex h-16 items-stretch gap-6 px-4 sm:px-6", width)}>
+      <div className={cn("mx-auto flex h-[68px] items-center gap-4 px-4 sm:px-6 xl:gap-6", width)}>
         <div className="flex shrink-0 items-center">{brand}</div>
-        {nav ? <div className={cn("hidden min-w-0 items-stretch", navFrom === "md" ? "md:flex" : "lg:flex")}>{nav}</div> : null}
-        <div className="ml-auto flex items-center gap-1">{actions}</div>
+        {nav ? (
+          <div className={cn("hidden min-w-0 flex-1 justify-center", navFrom === "md" ? "md:flex" : "lg:flex")}>{nav}</div>
+        ) : null}
+        <div className="ml-auto flex shrink-0 items-center gap-1">{actions}</div>
       </div>
     </header>
   );
